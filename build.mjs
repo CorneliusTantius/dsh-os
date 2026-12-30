@@ -5,7 +5,9 @@ const here = (path) => new URL(path, import.meta.url);
 const font = (name) => readFileSync(here(`./fonts/${name}.ttf`)).toString('base64');
 const source = readFileSync(here('./src/theme/client.js'), 'utf8');
 const memory = readFileSync(here('./src/memory/client.js'), 'utf8');
+const mermaid = readFileSync(here('./src/mermaid/client.js'), 'utf8');
 writeFileSync(here('./client.js'), source
+  .replace('/* __MERMAID__ */', () => mermaid)
   .replace('/* __MEMORY_PAGE__ */', () => memory)
   .replace('// Source for ../../client.js. Edit this file, then run `node build.mjs`.', '// Generated from src/theme/client.js and src/memory/client.js by build.mjs.')
   .replace(/__FONT:([\w-]+)__/g, (_, name) => font(name)));

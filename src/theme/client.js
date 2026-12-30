@@ -236,6 +236,7 @@ h1, h2, h3, .nothing-headline {
       const scan = () => {
         for (const sheet of document.styleSheets) {
           if (sheet.ownerNode?.dataset?.plugin === '@local/dsh-os') continue;
+          if (sheet.ownerNode?.closest?.('svg')) continue;
           try { visit(sheet.cssRules); } catch { /* unreadable or still loading */ }
         }
       };
@@ -255,11 +256,13 @@ h1, h2, h3, .nothing-headline {
     }
 
     /* __MEMORY_PAGE__ */
+    /* __MERMAID__ */
 
     return {
       inject: ['theme', 'slots'],
       apply(ctx) {
         installMemoryPage(ctx, require('react'));
+        installMermaid(ctx, require('react'), () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
         ctx.effect(installSizing);
         ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));
         ctx.effect(() => {

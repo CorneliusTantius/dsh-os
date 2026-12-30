@@ -1,3 +1,6 @@
 - insert:
     - id: dsh-os
       name: '@local/dsh-os'
+    # Which model the memory librarian uses; unset follows DSH's auxiliary model.
+    - id: auxiliary-model-dsh-os-librarian
+      name: '@deepseek-ai/dsh-auxiliary-model/slot'

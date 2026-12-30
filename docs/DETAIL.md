@@ -16,10 +16,48 @@ Fonts: [Doto](https://github.com/oliverlalan/Doto), [Space Grotesk](https://gith
 
 ## Memory
 
-The agent saves lasting preferences, decisions, fixes and project facts on its own to an Obsidian vault in `~/.dsh/memory/`, and says so each time. New chats load your preferences and an index of notes.
+Short notes linked to each other, kept in one SQLite file, `~/.dsh/memory/memory.db`. Markdown notes left in that folder by earlier versions are imported once.
 
-- Open the folder as a vault in Obsidian to read, edit or delete notes.
-- Every write is committed to a local git repository in the vault. Nothing is pushed anywhere.
-- Say "don't remember this" to stop saving. Obvious passwords and keys are rejected, but do not rely on that check alone.
-- **Memory** in the left sidebar shows your notes as a graph. Drag to move, scroll to zoom, and click a note to read it.
-- Disabling the plugin keeps the vault.
+```mermaid
+flowchart TD
+    DB[("memory.db<br/>notes, links, search, history, usage")]
+    DB --> Start[Chat start] --> Agent[Agent in chat]
+    DB --> Each[Matching pointers per message] --> Agent
+    Agent <-->|search / read| DB
+    Agent -->|remember / forget / chat quiet| Lib[Librarian]
+    Tidy[Tidy] --> Lib
+    Lib -->|only agent writer| DB
+    You([You]) <--> Page[Memory page] <--> DB
+```
+
+### What agents get
+
+- At the start of a chat: your preferences, the note about the current folder, and one line for every other note.
+- With a message: up to 3 note names when it is clearly about them, each once per chat.
+- On demand: `memory_search` (ranked, matches word forms, shows linked notes), `memory_read`, and `memory_remember`.
+
+### The librarian
+
+A separate background model call, and the only agent that writes.
+
+- Reviews a chat after 5 quiet minutes, looking only at what is new. Most reviews save nothing, with at most two new notes. Subagent chats are skipped.
+- Carries out "remember", "correct" and "forget" at once. Forgetting archives the note.
+- Marks notes that helped or turned out wrong, and fixes wrong ones when the chat shows what is right.
+- Tidies only when you press **Tidy**: merges, archives and links notes.
+- Catches up on reviews that were still waiting when the app closed.
+- Choose its model under **Memory librarian** on the `dsh-os` page in **Plugins**. By default it follows DSH's auxiliary model. If that fails, the chat's model is used, and **Activity** says so.
+- Change the wait with `config: { idleMinutes: 10 }` on the `dsh-os` row.
+
+### The Memory page
+
+**Memory** in the left sidebar.
+
+- **Graph:** notes as dots, links as lines, a red pip on notes marked wrong. Search, click to read, edit or archive.
+- **Activity:** what the librarian did, and with which model.
+- **Archive:** restore notes, or delete them for good.
+
+Nothing leaves your machine except what is sent to your model provider. Obvious passwords and keys are rejected, but do not rely on that check alone. Disabling the plugin keeps the database.
+
+## Mermaid
+
+```` ```mermaid ```` blocks in the chat are drawn as diagrams. **Source** shows the code, and **Expand** opens a view you can zoom and drag. The bundled library is [Mermaid](https://github.com/mermaid-js/mermaid) (MIT).

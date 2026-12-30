@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-os",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "All-in-one customization for DeepSeek Harness: a Nothing OS inspired theme and an Obsidian memory vault.",
+  "description": "All-in-one customization for DeepSeek Harness: a Nothing OS inspired theme, a graph memory system with its own librarian, and Mermaid diagrams.",
   "engines": {
     "dsh": "^0.4.0-rc.2"
   },
@@ -23,7 +23,9 @@
     "icon.svg",
     "fonts",
     "src/memory",
-    "README.md"
+    "README.md",
+    "client.mermaid.js",
+    "vendor/LICENSE-mermaid"
   ],
   "dsh": {
     "bundle": {
@@ -38,5 +40,17 @@
         "@deepseek-ai/dsh-client-ui-sidebar"
       ]
     }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-auxiliary-model": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-auxiliary-model": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --test test/",
+    "build": "node build.mjs"
   }
 }
