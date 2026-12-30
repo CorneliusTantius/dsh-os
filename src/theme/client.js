@@ -160,24 +160,58 @@ h1, h2, h3, .nothing-headline {
 ::selection { background: ${RED}; color: #fff; }
 `;
 
-    // Dot-matrix ring with a red core, drawn on a 7x7 grid.
-    const ROWS = ['..ooo..', '.o...o.', 'o.....o', 'o..x..o', 'o.....o', '.o...o.', '..ooo..'];
+    // The DeepSeek whale as a dot matrix ('o'), with a red tail ('x').
+    const ROWS = [
+      '..........o....x......',
+      '....ooooooo....xx....x',
+      '..ooooooooo....xxx.xxx',
+      '.oooooooooooo..xxxxxxx',
+      '.ooooooooooooo..xxxxx.',
+      'ooooooooooooooo.xxx...',
+      'o.....oooooooooooo....',
+      'oo.....oooooo.oooo....',
+      'oo.......oooo.oooo....',
+      'oo.......ooooooooo....',
+      '.oo.......ooooooo.....',
+      '.oo........ooooo......',
+      '..oo...oo...oooo......',
+      '...ooo.oooo..oooo.....',
+      '....ooooooooo.ooo.....',
+      '......oooooo..........',
+    ];
 
-    function DotMark({ size = 34 }) {
+    // Coarser, for the small whale beside the sidebar name.
+    const SMALL_ROWS = [
+      '........o...x.....',
+      '..ooooooo...xx...x',
+      '.ooooooooo..xxxxxx',
+      '.oooooooooo..xxxx.',
+      'oooooooooooo.xx...',
+      'o....ooooo.oooo...',
+      'o......ooo..ooo...',
+      'oo.....oooo.oo....',
+      'oo......oooooo....',
+      '.oo......oooo.....',
+      '..oo..oo..ooo.....',
+      '...ooooooooooo....',
+      '....oooooo........',
+    ];
+
+    function whale(rows, width, radius) {
       const dots = [];
-      ROWS.forEach((row, y) => [...row].forEach((cell, x) => {
+      rows.forEach((row, y) => [...row].forEach((cell, x) => {
         if (cell === '.') return;
-        dots.push(h('circle', {
-          key: `${x}-${y}`, cx: x * 5 + 2.5, cy: y * 5 + 2.5,
-          r: cell === 'x' ? 4 : 2,
-          fill: cell === 'x' ? RED : 'currentColor',
-        }));
+        dots.push(h('circle', { key: `${x}-${y}`, cx: x * 5 + 2.5, cy: y * 5 + 2.5, r: radius, fill: cell === 'x' ? RED : 'currentColor' }));
       }));
+      const columns = rows[0].length;
       return h('svg', {
-        viewBox: '0 0 35 35', width: size, height: size, 'aria-hidden': true,
-        style: { display: 'block', color: 'var(--dsw-alias-label-primary)' },
+        viewBox: `0 0 ${columns * 5} ${rows.length * 5}`, width, height: width * rows.length / columns, 'aria-hidden': true,
+        style: { display: 'block', flex: 'none', color: 'var(--dsw-alias-label-primary)' },
       }, dots);
     }
+
+    // Wider than tall, so it is drawn a little wider than the square mark it replaces.
+    const DotMark = ({ size = 34 }) => whale(ROWS, size * 1.5, 2.1);
 
     function Headline({ children }) {
       return h('span', { className: 'nothing-headline' }, children);
@@ -252,7 +286,8 @@ h1, h2, h3, .nothing-headline {
     }
 
     function Wordmark() {
-      return h('span', { className: 'nothing-wordmark' }, 'DeepSeek Harness');
+      return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 8 } },
+        whale(SMALL_ROWS, 28, 2.4), h('span', { className: 'nothing-wordmark' }, 'DeepSeek Harness'));
     }
 
     /* __MEMORY_PAGE__ */
