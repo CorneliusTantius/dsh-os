@@ -1,9 +1,9 @@
 {
-  "name": "@local/dsh-theme",
+  "name": "@local/dsh-os",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "A Nothing OS inspired theme for DeepSeek Harness.",
+  "description": "All-in-one customization for DeepSeek Harness with a Nothing OS inspired theme.",
   "engines": { "dsh": "^0.4.0-rc.2" },
   "exports": {
     ".": "./index.js",
@@ -12,7 +12,7 @@
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg", "fonts"],
+  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg", "fonts", "README.md"],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

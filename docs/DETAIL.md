@@ -1,4 +1,4 @@
-## DSH theme
+## DSH OS
 
 A theme inspired by Nothing OS. It is unofficial and not affiliated with Nothing.
 

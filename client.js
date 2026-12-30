@@ -1,6 +1,6 @@
 // Generated from src/client.js by build.mjs.
 window.__ModuleLoader__.load({
-  id: '@local/dsh-theme',
+  id: '@local/dsh-os',
   factory(require) {
     const h = require('react').createElement;
 
@@ -235,7 +235,7 @@ h1, h2, h3, .nothing-headline {
       };
       const scan = () => {
         for (const sheet of document.styleSheets) {
-          if (sheet.ownerNode?.dataset?.plugin === '@local/dsh-theme') continue;
+          if (sheet.ownerNode?.dataset?.plugin === '@local/dsh-os') continue;
           try { visit(sheet.cssRules); } catch { /* unreadable or still loading */ }
         }
       };
@@ -258,10 +258,10 @@ h1, h2, h3, .nothing-headline {
       inject: ['theme', 'slots'],
       apply(ctx) {
         ctx.effect(installSizing);
-        ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-theme', TOKENS));
+        ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));
         ctx.effect(() => {
           const style = document.createElement('style');
-          style.dataset.plugin = '@local/dsh-theme';
+          style.dataset.plugin = '@local/dsh-os';
           style.textContent = CSS;
           document.head.appendChild(style);
           return () => style.remove();
@@ -274,7 +274,7 @@ h1, h2, h3, .nothing-headline {
           name: 'conversation.hero.brand.mark',
         }, DotMark));
         ctx.slots.inject('conversation.hero.headline', () => ctx.slots.register({
-          name: 'conversation.hero.headline', id: 'dsh-theme', order: -10,
+          name: 'conversation.hero.headline', id: 'dsh-os', order: -10,
         }, Headline));
       },
     };
