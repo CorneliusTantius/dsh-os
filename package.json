@@ -1,24 +1,42 @@
 {
   "name": "@local/dsh-os",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "All-in-one customization for DeepSeek Harness with a Nothing OS inspired theme.",
-  "engines": { "dsh": "^0.4.0-rc.2" },
+  "description": "All-in-one customization for DeepSeek Harness: a Nothing OS inspired theme and an Obsidian memory vault.",
+  "engines": {
+    "dsh": "^0.4.0-rc.2"
+  },
   "exports": {
-    ".": "./index.js",
+    ".": "./host.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg", "fonts", "README.md"],
+  "files": [
+    "host.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "fonts",
+    "src/memory",
+    "README.md"
+  ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-theme", "@deepseek-ai/dsh-client-ui-conversation"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-theme",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
     }
   }
 }

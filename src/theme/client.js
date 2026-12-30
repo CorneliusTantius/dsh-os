@@ -1,4 +1,4 @@
-// Source for ../client.js. Edit this file, then run `node build.mjs`.
+// Source for ../../client.js. Edit this file, then run `node build.mjs`.
 window.__ModuleLoader__.load({
   id: '@local/dsh-os',
   factory(require) {
@@ -254,9 +254,12 @@ h1, h2, h3, .nothing-headline {
       return h('span', { className: 'nothing-wordmark' }, 'DeepSeek Harness');
     }
 
+    /* __MEMORY_PAGE__ */
+
     return {
       inject: ['theme', 'slots'],
       apply(ctx) {
+        installMemoryPage(ctx, require('react'));
         ctx.effect(installSizing);
         ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));
         ctx.effect(() => {

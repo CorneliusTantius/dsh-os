@@ -13,3 +13,13 @@ A theme inspired by Nothing OS. It is unofficial and not affiliated with Nothing
 Switch light, dark or system in **Settings** as usual. Disable the plugin to restore the stock look.
 
 Fonts: [Doto](https://github.com/oliverlalan/Doto), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) and [Space Mono](https://github.com/googlefonts/spacemono), all under the SIL Open Font License 1.1 (see `fonts/OFL-*.txt`). Chinese, Japanese and Korean text uses the normal fonts.
+
+## Memory
+
+The agent saves lasting preferences, decisions, fixes and project facts on its own to an Obsidian vault in `~/.dsh/memory/`, and says so each time. New chats load your preferences and an index of notes.
+
+- Open the folder as a vault in Obsidian to read, edit or delete notes.
+- Every write is committed to a local git repository in the vault. Nothing is pushed anywhere.
+- Say "don't remember this" to stop saving. Obvious passwords and keys are rejected, but do not rely on that check alone.
+- **Memory** in the left sidebar shows your notes as a graph. Drag to move, scroll to zoom, and click a note to read it.
+- Disabling the plugin keeps the vault.
