@@ -3,6 +3,7 @@ function installSkillsPage(ctx, React) {
   const h = React.createElement;
   const { useCallback, useEffect, useState } = React;
   const ID = 'dsh-os-skills';
+  const ModelPicker = createModelPicker(React);
   const API = 'api/dsh-os/skills';
   const RED = '#D71921';
   const text = 'var(--dsw-alias-label-primary)';
@@ -152,6 +153,7 @@ function installSkillsPage(ctx, React) {
           onChange: (e) => setQuery(e.target.value), style: { ...field, width: 200, padding: '4px 12px', borderRadius: 999 },
         }),
         h('span', { style: { marginLeft: 'auto' } }, button('Refresh', load)),
+        h(ModelPicker, { role: 'builder', label: 'Builder model', onNotice: setNotice }),
         h('div', { style: { width: '100%', display: 'flex', gap: 16, fontSize: 12, color: muted, flexWrap: 'wrap' } },
           data && h('span', null, `${count('on')} learned, ${data.others.length} others`),
           tab === 'Others' && h('span', null, 'Read only: dsh-os never changes these.'),

@@ -1,8 +1,54 @@
 // Browser half of memory: the sidebar entry and the Memory page. build.mjs inlines this into client.js.
+
+/** A dropdown that picks the model one of our background agents uses. Shared with the Skills page. */
+function createModelPicker(React) {
+  const h = React.createElement;
+  const { useCallback, useEffect, useState } = React;
+  return function ModelPicker({ role, label, onNotice }) {
+    const [data, setData] = useState(null);
+    const call = useCallback(async (body) => {
+      const response = await fetch('api/dsh-os/memory', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'content-type': 'application/json', 'x-dsh-os': 'memory' }, body: JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Request failed (HTTP ${response.status}).`);
+      return result;
+    }, []);
+    const load = useCallback(() => call({ action: 'models' }).then(setData).catch((e) => onNotice(e.message)), [call, onNotice]);
+    useEffect(() => { load(); }, [load]);
+
+    const picked = data?.picked[role];
+    const value = picked ? JSON.stringify([picked.provider, picked.model]) : '';
+    const listed = data?.models.some((m) => m.provider === picked?.provider && m.model === picked?.model);
+    const providers = [...new Set((data?.models ?? []).map((m) => m.provider))];
+    const choose = async (event) => {
+      const [provider, model] = event.target.value ? JSON.parse(event.target.value) : [];
+      try {
+        const { message } = await call({ action: 'set-model', role, provider, model });
+        onNotice(message);
+        await load();
+      } catch (failure) {
+        onNotice(failure.message);
+      }
+    };
+    return h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, label,
+      h('select', {
+        value, onChange: choose, disabled: !data,
+        style: { maxWidth: 240, background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 999, padding: '4px 10px', font: 'inherit' },
+      },
+      h('option', { value: '' }, "Same as the chat"),
+      picked && !listed && h('option', { value }, `${picked.model} (not listed)`),
+      providers.map((id) => h('optgroup', { key: id, label: data.models.find((m) => m.provider === id).providerName },
+        data.models.filter((m) => m.provider === id).map((m) => h('option', { key: m.model, value: JSON.stringify([m.provider, m.model]) }, m.name))))));
+  };
+}
+
 function installMemoryPage(ctx, React) {
   const h = React.createElement;
   const { useCallback, useEffect, useMemo, useRef, useState } = React;
   const ID = 'dsh-os-memory';
+  const ModelPicker = createModelPicker(React);
   const API = 'api/dsh-os/memory';
   const RED = '#D71921';
   const COLORS = { Projects: RED, Preferences: '#FFB02E', Knowledge: 'currentColor', Daily: '#8F8F8F', Inbox: '#8F8F8F' };
@@ -200,12 +246,38 @@ function installMemoryPage(ctx, React) {
     const describe = (a) => [
       a.saved?.length && `saved ${a.saved.join(', ')}`,
       a.archived?.length && `archived ${a.archived.join(', ')}`,
+      a.score && `scored the work ${a.score}/5`,
       a.marks?.length && a.marks.map((m) => `${m.note} ${m.helped ? 'helped' : 'was wrong'}`).join(', '),
       a.skipped?.length && `skipped ${a.skipped.join('; ')}`,
     ].filter(Boolean).join('. ') || 'nothing to change';
     return h('div', { style: rows }, entries.map((a, i) => h('div', { key: i, style: { borderBottom: line, padding: '10px 0', overflowWrap: 'anywhere' } },
       h('div', { style: { fontSize: 12, color: muted } }, [names[a.kind] ?? a.kind, when(a.at), a.project, a.model].filter(Boolean).join(' · ')),
       h('div', { style: a.error ? { color: RED } : undefined }, a.error ? `Failed: ${a.error}` : describe(a)))));
+  }
+
+  function Scores({ entries }) {
+    if (!entries.length) return h('div', { style: { margin: 'auto', color: muted } }, 'No task has been judged yet.');
+    const average = entries.reduce((sum, t) => sum + t.score, 0) / entries.length;
+    return h('div', { style: rows },
+      h('div', { style: { color: muted, fontSize: 13, padding: '6px 0' } }, `Average ${average.toFixed(1)} of 5 over ${entries.length} task${entries.length === 1 ? '' : 's'}`),
+      entries.map((t) => h('div', { key: t.id, style: { borderBottom: line, padding: '10px 0', display: 'flex', gap: 14, overflowWrap: 'anywhere' } },
+        h('div', { style: { fontSize: 22, minWidth: 24, color: t.score <= 2 ? RED : text } }, t.score),
+        h('div', { style: { flex: 1, minWidth: 0 } },
+          h('div', null, t.about), h('div', { style: { color: muted, fontSize: 13 } }, t.why),
+          h('div', { style: { color: muted, fontSize: 12 } },
+            [when(t.at), t.rating && `you gave a thumbs ${t.rating === 'positive' ? 'up' : 'down'}`, t.model].filter(Boolean).join(' · '))))));
+  }
+
+  function Habits({ habits, onAct }) {
+    if (!habits.length) return h('div', { style: { margin: 'auto', color: muted, padding: 24, textAlign: 'center' } }, 'No habits found. One that costs points in 3 tasks becomes a standing instruction.');
+    return h('div', { style: rows }, habits.map((x) => h('div', { key: x.id, style: { borderBottom: line, padding: '10px 0', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', overflowWrap: 'anywhere' } },
+      h('div', { style: { flex: 1, minWidth: 200 } },
+        h('div', null, x.what), h('div', { style: { fontSize: 13, color: muted } }, x.fix),
+        h('div', { style: { fontSize: 12, color: x.state === 'on' ? RED : muted } },
+          `${x.state === 'on' ? 'Applied to new chats' : x.state === 'off' ? 'Switched off' : 'Watching'} · seen in ${x.seen} task${x.seen === 1 ? '' : 's'}`)),
+      x.state === 'on' ? button('Switch off', () => onAct({ action: 'habit', id: x.id, state: 'off' }))
+        : button('Apply', () => onAct({ action: 'habit', id: x.id, state: 'on' })),
+      button('Remove', () => onAct({ action: 'forget-habit', id: x.id }), { danger: true }))));
   }
 
   function Archive({ notes, onAct }) {
@@ -288,6 +360,8 @@ function installMemoryPage(ctx, React) {
     if (error) body = center(error);
     else if (!data) body = center('Loading…');
     else if (tab === 'Activity') body = h(Activity, { entries: data.activity });
+    else if (tab === 'Scores') body = h(Scores, { entries: data.scores });
+    else if (tab === 'Habits') body = h(Habits, { habits: data.habits, onAct });
     else if (tab === 'Archive') body = h(Archive, { notes: data.archived, onAct });
     else if (!data.notes.length) body = center('No memories yet. They appear here as the librarian saves them.');
     else {
@@ -299,7 +373,7 @@ function installMemoryPage(ctx, React) {
     return h('div', { style: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minWidth: 0, color: text, background: 'var(--dsw-alias-bg-base)' } },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '44px 20px 12px', borderBottom: line, flexWrap: 'wrap' } },
         h('h2', { style: { margin: '0 6px 0 0', fontSize: 24 } }, 'Memory'),
-        ['Graph', 'Activity', 'Archive'].map((name) => button(name, () => setTab(name), { on: tab === name })),
+        ['Graph', 'Activity', 'Scores', 'Habits', 'Archive'].map((name) => button(name, () => setTab(name), { on: tab === name })),
         tab === 'Graph' && h('input', {
           type: 'search', value: query, placeholder: 'Search notes', 'aria-label': 'Search notes',
           onChange: (e) => setQuery(e.target.value), style: { ...field, width: 200, padding: '4px 12px', borderRadius: 999 },
@@ -307,6 +381,7 @@ function installMemoryPage(ctx, React) {
         h('span', { style: { marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' } },
           button(data?.busy ? 'Working…' : 'Tidy', () => onAct({ action: 'tidy' }), { key: 'tidy', disabled: !data || data.busy || data.notes.length < 2 }),
           button('Refresh', load)),
+        h(ModelPicker, { role: 'librarian', label: 'Librarian and judge model', onNotice: setNotice }),
         h('div', { style: { width: '100%', display: 'flex', gap: 16, fontSize: 12, color: muted, flexWrap: 'wrap' } },
           data && h('span', null, `${data.notes.length} notes, ${data.links.length} links${found ? `, ${found.size} matching` : ''}`),
           ['Projects', 'Preferences', 'Knowledge', 'Daily'].map((folder) => h('span', { key: folder, style: { display: 'flex', alignItems: 'center', gap: 5 } },

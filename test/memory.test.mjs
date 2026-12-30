@@ -176,8 +176,8 @@ test('catches up on a chat whose review never ran', async () => {
       ? { config, async *stream() { yield { type: 'finish', reason: { kind: 'error', failure: { message: 'Insufficient Balance' } } }; } }
       : ctx.llm.prepareCall(config)),
   };
-  const librarian = startLibrarian({ ...ctx, llm, on: () => {}, effect: (fn) => disposers.push(fn()), inject: () => {} }, store,
-    { slot: { resolve: async () => ({ route: { provider: 'd', model: 'broke' } }) } });
+  store.setMeta('model:librarian', { provider: 'd', model: 'broke' });
+  const librarian = startLibrarian({ ...ctx, llm, on: () => {}, effect: (fn) => disposers.push(fn()), inject: () => {} }, store);
   replies.length = 0;
   replies.push({ saves: [{ folder: 'Preferences', title: 'Commits', content: 'Sign commits.' }] });
   await librarian.catchUp({

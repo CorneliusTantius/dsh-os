@@ -12,7 +12,7 @@ A theme inspired by Nothing OS. It is unofficial and not affiliated with Nothing
 
 Switch light, dark or system in **Settings** as usual. Disable the plugin to restore the stock look.
 
-Fonts: [Doto](https://github.com/oliverlalan/Doto), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) and [Space Mono](https://github.com/googlefonts/spacemono), all under the SIL Open Font License 1.1 (see `fonts/OFL-*.txt`). Chinese, Japanese and Korean text uses the normal fonts.
+Fonts: [Doto](https://github.com/oliverlalan/Doto) (narrowed by `vendor/condense-doto.py`), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) and [Space Mono](https://github.com/googlefonts/spacemono), all under the SIL Open Font License 1.1 (see `fonts/OFL-*.txt`). Chinese, Japanese and Korean text uses the normal fonts.
 
 ## Memory
 
@@ -45,7 +45,7 @@ A separate background model call, and the only agent that writes.
 - Marks notes that helped or turned out wrong, and fixes wrong ones when the chat shows what is right.
 - Tidies only when you press **Tidy**: merges, archives and links notes.
 - Catches up on reviews that were still waiting when the app closed.
-- Choose its model under **Memory librarian** on the `dsh-os` page in **Plugins**. By default it follows DSH's auxiliary model. If that fails, the chat's model is used, and **Activity** says so.
+- Pick its model from the dropdown on the **Memory** page. The default is the chat's own model, which is also used if the picked one fails.
 - Change the wait with `config: { idleMinutes: 10 }` on the `dsh-os` row.
 
 ### The Memory page
@@ -58,11 +58,20 @@ A separate background model call, and the only agent that writes.
 
 Nothing leaves your machine except what is sent to your model provider. Obvious passwords and keys are rejected, but do not rely on that check alone. Disabling the plugin keeps the database.
 
+## Judge and habit fixes
+
+The librarian's review also scores each task in the new part of a chat from 1 to 5, at no extra request.
+
+- A thumbs down on a reply caps the task's score at 2, and a thumbs up raises it to at least 4, also when given after the review.
+- A new skill is only learned from work scoring 4 or 5.
+- A habit that costs points in 3 tasks becomes a standing instruction for new chats. At most 5 are on at once.
+- **Scores** and **Habits** on the **Memory** page show them. Any habit fix can be switched off or removed.
+
 ## Skills
 
 Guides for kinds of work, learned from your chats. Each is a `SKILL.md` in `~/.dsh/dsh-os/skills/<name>/`, which you can edit by hand. Archived ones move to `.archive/`, and the last 5 earlier versions stay in `.history/`. Agents see them in DSH's skill list beside your own, and load one when it fits.
 
-- A separate **skill builder** call writes them. It runs when a chat review finds a multi-step task that worked and is likely to recur, or a learned skill that led wrong. It uses the librarian's model.
+- A separate **skill builder** call writes them. It runs when a chat review finds a multi-step task that worked and is likely to recur, or a learned skill that led wrong. Pick its model on the **Skills** page.
 - Ask for one with "make a skill from this"; the chat agent calls `skill_build`.
 - **It never changes your skills.** Global, project and bundled skills are read only, it cannot take their names, and they win over learned ones.
 - A skill written for one project is offered only in that folder.

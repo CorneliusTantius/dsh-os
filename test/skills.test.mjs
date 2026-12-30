@@ -72,7 +72,7 @@ const page = async (body, headers = { 'x-dsh-os': 'skills' }) => {
 const skill = (name, extra = {}) => ({ name, description: `Use to ${name}`, guide: '1. Tag.\n2. Run npm run release.', ...extra });
 
 test('a review that spots repeatable work has the builder write a skill', async () => {
-  replies.push({ skill: { about: 'Releasing the app' } }, { skill: skill('release-app', { here: true }), why: 'Repeatable.' });
+  replies.push({ skill: { about: 'Releasing the app' }, judge: { about: 'Release', score: 5, why: 'Done and checked.' } }, { skill: skill('release-app', { here: true }), why: 'Repeatable.' });
   on['session/event'](session, { type: 'turn/end' });
   await settle();
   assert.equal(requests.length, 2);

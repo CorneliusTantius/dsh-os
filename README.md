@@ -7,6 +7,7 @@ My all-in-one plugin for DeepSeek Harness.
 - [Theme](src/theme): Nothing OS inspired look (unofficial)
 - [Memory](src/memory): graph memory with its own librarian
 - [Skills](src/skills): guides learned from your chats
+- [Judge](src/judge): scores work and turns repeated flaws into instructions
 - [Mermaid](src/mermaid): diagram viewer in the chat
 
 ## Install

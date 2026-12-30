@@ -4,14 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { registerSkillsApi, startSkills } from '../skills/index.js';
 import { registerApi } from './api.js';
-import { isSubagent, startLibrarian, TASK_ID } from './librarian.js';
+import { isSubagent, startLibrarian } from './librarian.js';
 import { nameOf, openStore } from './store.js';
 
 export const inject = ['tools', 'systemPrompt', 'llm'];
-
-// Resolved through the package's optional peer dependency; without it the librarian uses the chat's model.
-let AuxiliaryModel;
-try { ({ AuxiliaryModel } = await import('@deepseek-ai/dsh-auxiliary-model')); } catch { /* not available */ }
 
 const SOURCE = 'dsh-os-memory';
 const MAX_PREFERENCES = 3000;
@@ -40,7 +36,7 @@ function projectNotes(notes, cwd) {
   return linked.length ? linked : projects.filter((n) => n.title.toLowerCase() === basename(cwd).toLowerCase());
 }
 
-export function promptText(store, cwd, sessionId) {
+export function promptText(store, cwd, sessionId, habits = []) {
   const notes = store.list();
   const preferences = notes.filter((n) => n.folder === 'Preferences');
   const project = projectNotes(notes, cwd);
@@ -57,6 +53,7 @@ export function promptText(store, cwd, sessionId) {
     preferences.length ? `## Saved preferences\n${clip(section(preferences), MAX_PREFERENCES)}` : '',
     project.length ? `## About the folder this chat is in\n${clip(section(project), MAX_PROJECT)}` : '',
     index ? `## Other notes\n${clip(index, MAX_INDEX)}` : '',
+    habits.length ? `## Habits to correct\nReviews of earlier work found these more than once:\n${habits.map((h) => `- ${h.fix}`).join('\n')}` : '',
   ].filter(Boolean).join('\n\n');
 }
 
@@ -143,12 +140,8 @@ export function apply(ctx, config) {
   const store = openStore();
   ctx.effect(() => () => store.close());
 
-  const slot = AuxiliaryModel?.bindSlot(ctx, {
-    id: TASK_ID, defaultModel: 'auxiliary', defaultEffort: 'lowest', notice: 'history',
-    label: { en: 'Memory librarian' },
-  });
   const skills = startSkills(ctx);
-  const librarian = startLibrarian(ctx, store, { slot, idleMinutes: config?.idleMinutes, skills });
+  const librarian = startLibrarian(ctx, store, { idleMinutes: config?.idleMinutes, skills });
   registerSkillsApi(ctx, store, skills, librarian.busy);
   for (const tool of tools(store, librarian)) ctx.tools.register({ ...tool, output, host: 'independent' });
   addPointers(ctx, store);
@@ -174,8 +167,8 @@ export function apply(ctx, config) {
     order: 9000,
     interpolate: false,
     text: ({ session }) => {
-      if (!session) return promptText(store);
-      if (!snapshots.has(session)) snapshots.set(session, promptText(store, session.header.cwd, session.id));
+      if (!session) return promptText(store, undefined, undefined, librarian.judge.active());
+      if (!snapshots.has(session)) snapshots.set(session, promptText(store, session.header.cwd, session.id, librarian.judge.active()));
       return snapshots.get(session);
     },
   });

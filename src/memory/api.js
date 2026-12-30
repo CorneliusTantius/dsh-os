@@ -10,12 +10,27 @@ export function snapshot(store, librarian) {
     archived: store.list({ archived: true }).map(note),
     links: store.edges().links,
     activity: store.activity(40),
+    scores: librarian.judge.scores(),
+    habits: librarian.judge.habits(),
     busy: librarian.busy(),
   };
 }
 
 /** One action from the page. Returns a short message to show, if any. */
-export function act(store, librarian, body) {
+/** Every model DSH can reach, and the one picked for each of our two agents. */
+async function models(ctx, store) {
+  const found = [];
+  for (const provider of ctx.llm.listProviders()) {
+    try {
+      for (const model of await ctx.llm.listModels(provider.id)) {
+        found.push({ provider: provider.id, providerName: provider.name, model: model.id, name: model.name });
+      }
+    } catch { /* A provider that cannot list its models is left out. */ }
+  }
+  return { models: found, picked: { librarian: store.getMeta('model:librarian') ?? null, builder: store.getMeta('model:builder') ?? null } };
+}
+
+export function act(store, librarian, body, ctx) {
   switch (body.action) {
     case 'save': {
       const current = store.byId(body.id);
@@ -33,6 +48,15 @@ export function act(store, librarian, body) {
       store.purge(body.id);
       return { message: `Deleted ${nameOf(current)} for good.` };
     }
+    case 'models': return models(ctx, store);
+    case 'set-model': {
+      if (!['librarian', 'builder'].includes(body.role)) throw new Error('Unknown role.');
+      const picked = typeof body.provider === 'string' && typeof body.model === 'string' && body.provider && body.model;
+      store.setMeta(`model:${body.role}`, picked ? { provider: body.provider, model: body.model } : undefined);
+      return { message: picked ? `Using ${body.model}.` : "Using the chat's model." };
+    }
+    case 'habit': librarian.judge.setHabit(body.id, body.state); return { message: body.state === 'on' ? 'Applied to new chats.' : 'Switched off.' };
+    case 'forget-habit': librarian.judge.removeHabit(body.id); return { message: 'Removed.' };
     case 'tidy':
       librarian.tidy().catch(() => {}); // Runs in the background; the page shows the result.
       return { message: 'Tidying…' };
@@ -54,7 +78,7 @@ export function registerApi(ctx, store, librarian) {
           if (request.method !== 'POST') return json(snapshot(store, librarian));
           // Another site cannot set this header without the browser asking permission first.
           if (request.headers.get('x-dsh-os') !== 'memory') return json({ error: 'Not allowed.' }, 403);
-          return json(act(store, librarian, await request.json()));
+          return json(await act(store, librarian, await request.json(), ctx));
         } catch (error) {
           return json({ error: error.message }, 400);
         }

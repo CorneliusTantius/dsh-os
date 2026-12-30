@@ -80,7 +80,7 @@ window.__ModuleLoader__.load({
     const CSS = `
 @font-face {
   font-family: 'Nothing Dot';
-  src: url(data:font/ttf;base64,__FONT:Doto-Bold-Round__) format('truetype');
+  src: url(data:font/ttf;base64,__FONT:Doto-Black-Condensed__) format('truetype');
   font-weight: 100 900;
   font-display: swap;
 }
@@ -135,25 +135,27 @@ body[data-ds-dark-theme] { --nothing-dot: rgba(255, 255, 255, 0.11); }
 }
 h1, h2, h3, .nothing-headline {
   font-family: 'Nothing Dot', var(--dsw-font-family) !important;
-  letter-spacing: 0.02em;
+  font-weight: 900 !important;
+  letter-spacing: 0.01em;
+  word-spacing: -0.12em;
 }
+/* Dots need size to read as letters, so headings in Markdown get their own. */
+[class*='_markdown'] h1 { font-size: 38px !important; line-height: 1.35 !important; }
+[class*='_markdown'] h2 { font-size: 32px !important; line-height: 1.35 !important; }
+[class*='_markdown'] h3 { font-size: 27px !important; line-height: 1.4 !important; }
+/* Compact Markdown has body-sized headings, too small for dots. */
+[class*='_compact'] :is(h1, h2, h3) { font-family: var(--dsw-font-family) !important; font-weight: 600 !important; font-size: inherit !important; }
 .nothing-headline { font-size: 1.18em; }
 /* Minimal sidebar: dot-matrix wordmark instead of the logo, no New session row. */
 [class*='_logoRow'] [class*='_brandMark'] { display: none !important; }
-@font-face {
-  font-family: 'Nothing Dot Heavy';
-  src: url(data:font/ttf;base64,__FONT:Doto-Black-Round__) format('truetype');
-  font-weight: 900;
-  font-display: swap;
-}
 .nothing-wordmark {
   display: inline-block;
-  font-family: 'Nothing Dot Heavy', var(--dsw-font-family);
+  font-family: 'Nothing Dot', var(--dsw-font-family);
   font-weight: 900;
   font-size: 17px;
   line-height: 24px;
   white-space: nowrap;
-  transform: scaleY(1.35);
+  transform: scaleY(1.2);
 }
 [class*='_logoRow'] { height: 44px !important; padding-block: 0 !important; margin-bottom: 4px !important; }
 [class*='_newSessionRow'] { display: none !important; }
