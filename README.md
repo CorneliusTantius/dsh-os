@@ -10,8 +10,12 @@ My all-in-one plugin for DeepSeek Harness.
 
 ## Install
 
-**Plugins** > **Add plugin**:
+Needs DeepSeek Harness 0.4.0-rc.2 or newer in the 0.4 line.
 
-```
-git+https://github.com/CorneliusTantius/dsh-os.git
-```
+1. Open **Plugins** > **Add plugin**.
+2. Enter `git+https://github.com/CorneliusTantius/dsh-os.git`
+3. Refresh the page, or restart the app if something is missing.
+
+To update, remove the plugin and add it again. Your memory is kept.
+
+More in [docs/DETAIL.md](docs/DETAIL.md).
