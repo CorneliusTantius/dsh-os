@@ -1,9 +1,9 @@
 {
   "name": "@local/dsh-os",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "All-in-one customization for DeepSeek Harness: a Nothing OS inspired theme, a graph memory system with its own librarian, and Mermaid diagrams.",
+  "description": "All-in-one customization for DeepSeek Harness: a Nothing OS inspired theme, graph memory with a librarian, learned skills, and Mermaid diagrams.",
   "engines": {
     "dsh": "^0.4.0-rc.2"
   },
@@ -23,6 +23,7 @@
     "icon.svg",
     "fonts",
     "src/memory",
+    "src/skills",
     "README.md",
     "client.mermaid.js",
     "vendor/LICENSE-mermaid"

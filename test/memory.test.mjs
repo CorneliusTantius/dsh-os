@@ -1,14 +1,16 @@
 // End to end against a fake model, in a temporary home. Run: node --test test/
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 const home = mkdtempSync(join(tmpdir(), 'dsh-os-'));
 process.env.DSH_HOME = home;
-mkdirSync(join(home, 'memory', 'Preferences'), { recursive: true });
-writeFileSync(join(home, 'memory', 'Preferences', 'Style.md'), '---\ncreated: 2026-01-01\nsummary: Likes minimal design\n---\n\n- Minimal, Nothing OS look.\n');
+const { openStore } = await import('../src/memory/store.js');
+const seed = openStore();
+seed.save({ folder: 'Preferences', title: 'Style', summary: 'Likes minimal design', content: '- Minimal, Nothing OS look.' });
+seed.close();
 
 const { apply } = await import('../host.js');
 
@@ -74,11 +76,6 @@ const step = async (text, sessionId = 's1') => {
   const decision = await on['agent/pre-step']({ agent, step: 1, signal: new AbortController().signal }, async () => ({ kind: 'enter', messages: [message] }));
   return decision.messages.slice(1).map((m) => m.content[0].text).join('');
 };
-
-test('imports the old Markdown vault', async () => {
-  assert.deepEqual(await names(), ['Preferences/Style']);
-  assert.match(readFileSync(join(home, 'memory', 'Preferences', 'Style.md'), 'utf8'), /Minimal/);
-});
 
 test('reviews a quiet chat, within limits', async () => {
   say('user', 'This project builds with pnpm, never npm.');
@@ -170,7 +167,6 @@ test('tidy merges and archives', async () => {
 
 test('catches up on a chat whose review never ran', async () => {
   const { startLibrarian } = await import('../src/memory/librarian.js');
-  const { openStore } = await import('../src/memory/store.js');
   const store = openStore(join(home, 'catch-up.db'));
   store.setMeta('pending:old', 0);
   store.setMeta('pending:broken', 3);

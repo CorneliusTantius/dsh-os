@@ -16,7 +16,7 @@ Fonts: [Doto](https://github.com/oliverlalan/Doto), [Space Grotesk](https://gith
 
 ## Memory
 
-Short notes linked to each other, kept in one SQLite file, `~/.dsh/memory/memory.db`. Markdown notes left in that folder by earlier versions are imported once.
+Short notes linked to each other, kept in one SQLite file, `~/.dsh/dsh-os/memory/memory.db`.
 
 ```mermaid
 flowchart TD
@@ -57,6 +57,16 @@ A separate background model call, and the only agent that writes.
 - **Archive:** restore notes, or delete them for good.
 
 Nothing leaves your machine except what is sent to your model provider. Obvious passwords and keys are rejected, but do not rely on that check alone. Disabling the plugin keeps the database.
+
+## Skills
+
+Guides for kinds of work, learned from your chats. Each is a `SKILL.md` in `~/.dsh/dsh-os/skills/<name>/`, which you can edit by hand. Archived ones move to `.archive/`, and the last 5 earlier versions stay in `.history/`. Agents see them in DSH's skill list beside your own, and load one when it fits.
+
+- A separate **skill builder** call writes them. It runs when a chat review finds a multi-step task that worked and is likely to recur, or a learned skill that led wrong. It uses the librarian's model.
+- Ask for one with "make a skill from this"; the chat agent calls `skill_build`.
+- **It never changes your skills.** Global, project and bundled skills are read only, it cannot take their names, and they win over learned ones.
+- A skill written for one project is offered only in that folder.
+- **Skills** in the left sidebar lists learned and other skills, the builder's activity, and the archive.
 
 ## Mermaid
 

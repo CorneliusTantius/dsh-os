@@ -1,6 +1,6 @@
-// Memory lives in one SQLite file, <DSH_HOME>/memory/memory.db: notes (graph nodes), links (edges),
+// Memory lives in one SQLite file, <DSH_HOME>/dsh-os/memory/memory.db: notes (graph nodes), links (edges),
 // full-text search, a history of changes for recovery, how notes were used, and the librarian's activity.
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -25,7 +25,10 @@ const SECRETS = [
 // Words too common to say anything about what a message is about.
 const FILLER = new Set(`a about after again all also am an and any are as at be been being build but by can cant come could did do does doing done dont for from get go going got had has have having he her here him his how if im in into is it its just let lets like make me more most my need new no not now of off ok okay on one only or other our out over please really say see she should so some still such sure take than thank thanks that the their them then there these they thing think this those to too up us use used using very want was we well were what when where which while who why will with work working would yeah yep yes you your`.split(' '));
 
+export const hasSecret = (text) => SECRETS.some((pattern) => pattern.test(text));
 export const dshHome = () => process.env.DSH_HOME || join(homedir(), '.dsh');
+/** Everything dsh-os keeps lives under here, apart from DSH's own folders. */
+export const dataDir = () => join(dshHome(), 'dsh-os');
 export const today = () => new Date().toLocaleDateString('sv-SE');
 export const nameOf = (note) => `${note.folder}/${note.title}`;
 
@@ -51,7 +54,7 @@ const linkTargets = (body) => [...new Set([...body.matchAll(/\[\[([^\]|#]+)[^\]]
   .map((m) => m[1].trim().replace(/\.md$/, '').toLowerCase()).filter(Boolean))];
 const wanted = (name) => String(name ?? '').trim().replace(/^\[\[|\]\]$/g, '').split('|')[0].replace(/\.md$/, '').trim();
 
-export function openStore(file = join(dshHome(), 'memory', 'memory.db')) {
+export function openStore(file = join(dataDir(), 'memory', 'memory.db')) {
   mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   chmodSync(file, 0o600);
@@ -129,7 +132,7 @@ export function openStore(file = join(dshHome(), 'memory', 'memory.db')) {
     if (body.length > MAX_CONTENT && !exact) throw new Error(`content is over ${MAX_CONTENT} characters; save a shorter note.`);
     const line = oneLine(summary, 160);
     const words = oneLine(keywords, 200);
-    if (SECRETS.some((pattern) => pattern.test([name, line, words, body].join('\n')))) {
+    if (hasSecret([name, line, words, body].join('\n'))) {
       throw new Error('Not saved: this looks like it contains a password, key or token.');
     }
     return transaction(() => {
@@ -272,34 +275,9 @@ export function openStore(file = join(dshHome(), 'memory', 'memory.db')) {
   const activity = (limit = 30) => all('SELECT at, kind, detail FROM activity ORDER BY id DESC LIMIT ?', limit)
     .map((r) => ({ at: r.at, kind: r.kind, ...JSON.parse(r.detail) }));
 
-  /** Bring in the Markdown vault of earlier versions once. The folder is left as it is. */
-  function importMarkdown(dir = join(dshHome(), 'memory')) {
-    if (getMeta('imported') || !existsSync(dir)) return 0;
-    let count = 0;
-    transaction(() => {
-      for (const folder of FOLDERS) {
-        if (!existsSync(join(dir, folder))) continue;
-        for (const entry of readdirSync(join(dir, folder), { withFileTypes: true })) {
-          if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-          const text = readFileSync(join(dir, folder, entry.name), 'utf8');
-          const field = (key) => (new RegExp(`^${key}:[ \\t]*(.*)$`, 'm').exec(text)?.[1] ?? '').trim();
-          const content = text.replace(/^---\n[\s\S]*?\n---\n+/, '').trim();
-          try {
-            const { id } = save({ folder, title: entry.name.slice(0, -3), content, summary: field('summary'), keywords: field('keywords'), workspace: field('workspace'), mode: 'replace' },
-              { actor: 'import', exact: true });
-            run('UPDATE notes SET created = ?, updated = ? WHERE id = ?', field('created') || today(), field('updated') || today(), id);
-            count += 1;
-          } catch { /* An unreadable or secret-bearing note stays in the old folder. */ }
-        }
-      }
-      setMeta('imported', true);
-    });
-    return count;
-  }
-
   return {
-    list, byId, find, save, archive, setArchived, purge, newBatch, edges, neighbours, search, strongMatches,
-    mark, usedIn, stats, getMeta, setMeta, metaWithPrefix, addActivity, activity, importMarkdown,
+    db, list, byId, find, save, archive, setArchived, purge, newBatch, edges, neighbours, search, strongMatches,
+    mark, usedIn, stats, getMeta, setMeta, metaWithPrefix, addActivity, activity,
     close: () => db.close(),
   };
 }

@@ -2,6 +2,7 @@
 // the librarian, and the Memory page's API.
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
+import { registerSkillsApi, startSkills } from '../skills/index.js';
 import { registerApi } from './api.js';
 import { isSubagent, startLibrarian, TASK_ID } from './librarian.js';
 import { nameOf, openStore } from './store.js';
@@ -141,16 +142,30 @@ function addPointers(ctx, store) {
 export function apply(ctx, config) {
   const store = openStore();
   ctx.effect(() => () => store.close());
-  store.importMarkdown();
 
   const slot = AuxiliaryModel?.bindSlot(ctx, {
     id: TASK_ID, defaultModel: 'auxiliary', defaultEffort: 'lowest', notice: 'history',
     label: { en: 'Memory librarian' },
   });
-  const librarian = startLibrarian(ctx, store, { slot, idleMinutes: config?.idleMinutes });
+  const skills = startSkills(ctx);
+  const librarian = startLibrarian(ctx, store, { slot, idleMinutes: config?.idleMinutes, skills });
+  registerSkillsApi(ctx, store, skills, librarian.busy);
   for (const tool of tools(store, librarian)) ctx.tools.register({ ...tool, output, host: 'independent' });
   addPointers(ctx, store);
   registerApi(ctx, store, librarian);
+  ctx.tools.register({
+    name: 'skill_build',
+    description: 'Ask the dsh-os skill builder to make or change one of its learned skills from this chat, when the user asks to turn how something was done into a skill. It never changes global or project skills.',
+    parameters: object({ request: { type: 'string', description: 'What the skill is for, and anything the user said it should cover.' } }, ['request']),
+    output,
+    host: 'independent',
+    async execute({ request }, exec) {
+      const session = exec?.agent?.session;
+      if (!session) throw new Error('No chat to learn from.');
+      const { saved, skipped, why } = await librarian.buildSkill(session, request);
+      return { text: [saved.length ? `Saved skill ${saved.join(', ')}.` : 'No skill was saved.', why, ...skipped.map((s) => `Skipped ${s}`)].filter(Boolean).join('\n') };
+    },
+  });
 
   // Fixed per session, so saving a note does not rewrite the prompt mid-chat.
   const snapshots = new WeakMap();

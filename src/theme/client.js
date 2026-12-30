@@ -291,12 +291,14 @@ h1, h2, h3, .nothing-headline {
     }
 
     /* __MEMORY_PAGE__ */
+    /* __SKILLS_PAGE__ */
     /* __MERMAID__ */
 
     return {
       inject: ['theme', 'slots'],
       apply(ctx) {
         installMemoryPage(ctx, require('react'));
+        installSkillsPage(ctx, require('react'));
         installMermaid(ctx, require('react'), () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
         ctx.effect(installSizing);
         ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));

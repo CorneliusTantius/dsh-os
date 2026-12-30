@@ -196,7 +196,7 @@ function installMemoryPage(ctx, React) {
 
   function Activity({ entries }) {
     if (!entries.length) return h('div', { style: { margin: 'auto', color: muted } }, 'The librarian has not run yet.');
-    const names = { review: 'Review', remember: 'Request', tidy: 'Tidy' };
+    const names = { review: 'Review', remember: 'Request', tidy: 'Tidy', skill: 'Skill builder' };
     const describe = (a) => [
       a.saved?.length && `saved ${a.saved.join(', ')}`,
       a.archived?.length && `archived ${a.archived.join(', ')}`,
