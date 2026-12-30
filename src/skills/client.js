@@ -1,72 +1,50 @@
 // Browser half of skills: the sidebar entry and the Skills page. build.mjs inlines this into client.js.
-function installSkillsPage(ctx, React) {
+function installSkillsPage(ctx, React, ui) {
   const h = React.createElement;
   const { useCallback, useEffect, useState } = React;
   const ID = 'dsh-os-skills';
-  const ModelPicker = createModelPicker(React);
+  const { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Row, Search, Tag, useDrafts, useToast } = ui;
   const API = 'api/dsh-os/skills';
   const RED = '#D71921';
-  const text = 'var(--dsw-alias-label-primary)';
-  const muted = 'var(--dsw-alias-label-secondary)';
-  const line = '1px solid var(--dsw-alias-border-l2)';
-  const field = { width: '100%', boxSizing: 'border-box', background: 'transparent', color: text, border: line, borderRadius: 8, padding: '8px 10px', font: 'inherit' };
 
   const when = (at) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  const button = (label, onClick, { on, danger, key } = {}) => h('button', {
-    key: key ?? label, type: 'button', onClick, 'aria-pressed': on,
-    style: {
-      background: on ? text : 'transparent', color: on ? 'var(--dsw-alias-bg-base)' : danger ? RED : text, border: line, borderRadius: 999,
-      padding: '4px 14px', cursor: 'pointer', font: 'inherit', fontSize: 13,
-    },
-  }, label);
-  const empty = (message) => h('div', { style: { color: muted, padding: '24px 0' } }, message);
 
-  /** One row of a list: its name and description, opening to show more. */
-  function Row({ name, meta, description, open, onToggle, children }) {
-    return h('div', { style: { borderBottom: line, padding: '12px 0' } },
-      h('button', {
-        type: 'button', onClick: onToggle, 'aria-expanded': open,
-        style: { display: 'block', width: '100%', textAlign: 'left', background: 'transparent', border: 0, padding: 0, color: text, font: 'inherit', cursor: 'pointer' },
-      },
-      h('div', { style: { display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' } },
-        h('span', { style: { fontWeight: 600, overflowWrap: 'anywhere' } }, name), h('span', { style: { color: muted, fontSize: 12 } }, meta)),
-      h('div', { style: { color: muted, fontSize: 13, marginTop: 2 } }, description)),
-      open && children);
-  }
-
-  const guide = (body) => h('div', {
-    style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 12, lineHeight: 1.6, background: 'var(--dsw-alias-bg-layer-1)', border: line, borderRadius: 8, padding: 14 },
-  }, body);
-
-  function Learned({ skill, open, onToggle, onAct }) {
-    const [draft, setDraft] = useState(null);
+  function Learned({ skill, draft, setDraft, onClose, onAct }) {
     const [confirm, setConfirm] = useState(false);
-    const archived = skill.state === 'archived';
-    const meta = [`used ${skill.uses} time${skill.uses === 1 ? '' : 's'}`, `updated ${skill.updated}`, skill.workspace && `only in ${skill.workspace}`].filter(Boolean).join(' · ');
     const act = (action) => onAct({ action, name: skill.name });
-    const input = (key, label, rows) => h('label', { style: { display: 'block', marginTop: 12, fontSize: 12, color: muted } }, label,
-      h(rows ? 'textarea' : 'input', { value: draft[key], rows, onChange: (e) => setDraft({ ...draft, [key]: e.target.value }), style: { ...field, marginTop: 4, resize: rows ? 'vertical' : undefined } }));
-    return h(Row, { name: skill.name, meta, description: skill.description, open, onToggle },
-      draft ? h('div', null,
-        input('description', 'When to use it'), input('body', 'Guide', 16),
-        h('div', { style: { display: 'flex', gap: 8, marginTop: 12 } },
-          button('Save', async () => { if (await onAct({ action: 'save', name: skill.name, ...draft })) setDraft(null); }),
-          button('Cancel', () => setDraft(null))))
-        : h('div', null, guide(skill.body),
-          h('div', { style: { display: 'flex', gap: 8, marginTop: 12 } },
-            archived ? [
-              button('Restore', () => act('restore')),
-              button(confirm ? 'Click again to delete' : 'Delete for good', () => (confirm ? act('purge') : setConfirm(true)), { danger: true, key: 'purge' }),
-            ] : [
-              button('Edit', () => setDraft({ description: skill.description, body: skill.body })),
-              button('Archive', () => act('archive'), { danger: true }),
-            ])));
+    const field = (key, label, multiline) => h(Field, { label, multiline, value: draft[key], onChange: (value) => setDraft({ ...draft, [key]: value }) });
+    let footer;
+    if (draft) {
+      footer = [
+        h(Button, { key: 'cancel', variant: 'ghost', onClick: () => setDraft(null) }, 'Cancel'),
+        h(Button, { key: 'save', variant: 'primary', onClick: async () => { if (await onAct({ action: 'save', name: skill.name, ...draft })) setDraft(null); } }, 'Save'),
+      ];
+    } else if (skill.state === 'archived') {
+      footer = [
+        h(Button, { key: 'purge', danger: true, onClick: () => setConfirm(true) }, 'Delete'),
+        h(Button, { key: 'restore', onClick: () => act('restore') }, 'Restore'),
+      ];
+    } else {
+      footer = [
+        h(Button, { key: 'archive', danger: true, onClick: () => act('archive') }, 'Archive'),
+        h(Button, { key: 'edit', onClick: () => setDraft({ description: skill.description, body: skill.body }) }, 'Edit'),
+      ];
+    }
+    return h(Detail, { title: skill.name, editing: !!draft, footer, onClose },
+      h('div', { className: 'dsos-detail-meta' }, usage(skill)),
+      draft ? h(React.Fragment, null, field('description', 'When to use it'), field('body', 'Guide', true))
+        : h(React.Fragment, null, h('p', null, skill.description), h('div', { className: 'dsos-prose' }, skill.body)),
+      confirm && h(Confirm, { title: 'Delete this skill?', action: 'Delete', onClose: () => setConfirm(false), onConfirm: () => act('purge') },
+        `${skill.name} will be deleted for good.`));
   }
+
+  const usage = (skill) => [`Used ${skill.uses} time${skill.uses === 1 ? '' : 's'}`, `updated ${skill.updated}`, skill.workspace && `only in ${skill.workspace}`].filter(Boolean).join(' · ');
 
   function SkillsPage() {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
+    const [notify, toast] = useToast();
+    const draftOf = useDrafts();
     const [tab, setTab] = useState('Learned');
     const [open, setOpen] = useState(null);
     const [query, setQuery] = useState('');
@@ -83,19 +61,19 @@ function installSkillsPage(ctx, React) {
       return result;
     }, []);
     const load = useCallback(async () => {
-      try { setData(await call()); setError(''); } catch (failure) { setError(failure.message); }
-    }, [call]);
+      try { setData(await call()); setError(''); } catch (failure) { setError(failure.message); notify(failure.message, true); }
+    }, [call, notify]);
     const onAct = useCallback(async (body) => {
       try {
         const { message } = await call(body);
-        setNotice(message ?? '');
+        notify(message);
         await load();
         return true;
       } catch (failure) {
-        setNotice(failure.message);
+        notify(failure.message, true);
         return false;
       }
-    }, [call, load]);
+    }, [call, load, notify]);
 
     useEffect(() => {
       load();
@@ -108,58 +86,62 @@ function installSkillsPage(ctx, React) {
       return () => clearTimeout(timer);
     }, [data, load]);
 
-    const toggle = (key) => setOpen((old) => (old === key ? null : key));
     const readOther = async (name) => {
-      toggle(`other:${name}`);
-      if (bodies[name] !== undefined) return;
+      setOpen(name);
+      if (bodies[name]) return;
       try {
         const { body } = await call({ action: 'read', name });
         setBodies((old) => ({ ...old, [name]: body }));
       } catch (failure) {
-        setNotice(failure.message);
+        setBodies((old) => ({ ...old, [name]: '' }));
+        notify(failure.message, true);
       }
     };
     const matches = (s) => `${s.name} ${s.description}`.toLowerCase().includes(query.trim().toLowerCase());
+    const close = () => setOpen(null);
 
     let body;
-    if (error) body = empty(error);
-    else if (!data) body = empty('Loading…');
+    let detail;
+    if (error && !data) body = h(Empty, null, error);
+    else if (!data) body = h(Empty, null, 'Loading…');
     else if (tab === 'Activity') {
-      body = data.activity.length ? data.activity.map((a, i) => h('div', { key: i, style: { borderBottom: line, padding: '10px 0', overflowWrap: 'anywhere' } },
-        h('div', { style: { fontSize: 12, color: muted } }, [when(a.at), a.model].filter(Boolean).join(' · ')),
-        h('div', { style: a.error ? { color: RED } : undefined }, a.error ? `Failed: ${a.error}`
-          : [a.saved?.length ? `Saved ${a.saved.join(', ')}.` : 'Saved nothing.', a.why, ...a.skipped ?? []].filter(Boolean).join(' '))))
-        : empty('The skill builder has not run yet.');
+      body = data.activity.length ? h(List, null, data.activity.map((a, i) => h(Row, {
+        key: i, title: a.error || !a.saved?.length ? 'Saved nothing' : `Saved ${a.saved.join(', ')}`,
+        tag: a.error && h(Tag, { tone: 'danger' }, 'Failed'),
+        body: a.error || [a.why, ...a.skipped ?? []].filter(Boolean).join(' '), meta: [when(a.at), a.model].filter(Boolean).join(' · '),
+      }))) : h(Empty, null, 'The skill builder has not run yet.');
     } else if (tab === 'Others') {
       const shown = data.others.filter(matches);
-      body = shown.length ? shown.map((s) => h(Row, {
-        key: s.name, name: s.name, meta: s.source, description: s.description, open: open === `other:${s.name}`, onToggle: () => readOther(s.name),
-      }, guide(bodies[s.name] === undefined ? 'Loading…' : bodies[s.name] || 'This skill could not be read.')))
-        : empty(data.others.length ? 'No skill matches.' : 'No other skills are visible. Open a chat first, then press Refresh.');
+      const skill = data.others.find((s) => s.name === open);
+      body = shown.length ? h(List, null, shown.map((s) => h(Row, {
+        key: s.name, title: s.name, tag: h(Tag, null, s.source), body: s.description, open: open === s.name, onClick: () => readOther(s.name),
+      }))) : h(Empty, null, data.others.length ? 'No skill matches.' : 'No other skills are visible. Open a chat first, then press Refresh.');
+      detail = skill && h(Detail, { key: skill.name, title: skill.name, onClose: close },
+        h('div', { className: 'dsos-detail-meta' }, `${skill.source} · read only`),
+        h('div', { className: 'dsos-prose' }, bodies[open] === undefined ? 'Loading…' : bodies[open] || 'This skill could not be read.'));
     } else {
-      const shown = data.learned.filter((s) => s.state === (tab === 'Archive' ? 'archived' : 'on')).filter(matches);
-      body = shown.length ? shown.map((s) => h(Learned, { key: s.name, skill: s, open: open === s.name, onToggle: () => toggle(s.name), onAct }))
-        : empty(query ? 'No skill matches.' : tab === 'Archive' ? 'Nothing is archived.'
-          : 'No learned skills yet. They appear after repeatable work in a chat, or when you ask for one.');
+      const listed = data.learned.filter((s) => s.state === (tab === 'Archive' ? 'archived' : 'on'));
+      const shown = listed.filter(matches);
+      const skill = listed.find((s) => s.name === open);
+      body = shown.length ? h(List, null, shown.map((s) => h(Row, {
+        key: s.name, title: s.name, body: s.description, meta: usage(s), open: open === s.name, onClick: () => setOpen(s.name),
+      }))) : h(Empty, null, query ? 'No skill matches.' : tab === 'Archive' ? 'Nothing is archived.'
+        : 'No learned skills yet. They appear after repeatable work in a chat, or when you ask for one.');
+      detail = skill && h(Learned, { key: skill.name, skill, ...draftOf(skill.name), onClose: close, onAct });
     }
 
     const count = (state) => data?.learned.filter((s) => s.state === state).length ?? 0;
-    return h('div', { style: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minWidth: 0, color: text, background: 'var(--dsw-alias-bg-base)' } },
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '44px 20px 12px', borderBottom: line, flexWrap: 'wrap' } },
-        h('h2', { style: { margin: '0 6px 0 0', fontSize: 24 } }, 'Skills'),
-        ['Learned', 'Others', 'Activity', 'Archive'].map((name) => button(name, () => { setTab(name); setOpen(null); }, { on: tab === name })),
-        tab !== 'Activity' && h('input', {
-          type: 'search', value: query, placeholder: 'Search skills', 'aria-label': 'Search skills',
-          onChange: (e) => setQuery(e.target.value), style: { ...field, width: 200, padding: '4px 12px', borderRadius: 999 },
-        }),
-        h('span', { style: { marginLeft: 'auto' } }, button('Refresh', load)),
-        h(ModelPicker, { role: 'builder', label: 'Builder model', onNotice: setNotice }),
-        h('div', { style: { width: '100%', display: 'flex', gap: 16, fontSize: 12, color: muted, flexWrap: 'wrap' } },
-          data && h('span', null, `${count('on')} learned, ${data.others.length} others`),
-          tab === 'Others' && h('span', null, 'Read only: dsh-os never changes these.'),
-          data?.busy && h('span', null, 'Working…'),
-          notice && h('span', { role: 'status', style: { color: text, overflowWrap: 'anywhere' } }, notice))),
-      h('div', { style: { flex: 1, overflow: 'auto', padding: '4px 20px 24px' } }, body));
+    return h(React.Fragment, null, h(Page, {
+      title: 'Skills', tabs: ['Learned', 'Others', 'Activity', 'Archive'], tab, onTab: (name) => { setTab(name); close(); }, detail, onClose: close,
+      actions: h(Button, { icon: 'refresh', onClick: load }, 'Refresh'),
+      picker: h(ModelPicker, { role: 'builder', label: 'Builder model', notify }),
+      search: tab !== 'Activity' && h(Search, { label: 'Search skills', value: query, onChange: setQuery }),
+      meta: data && [
+        h('span', { key: 'count' }, `${count('on')} learned, ${data.others.length} others`),
+        tab === 'Others' && h('span', { key: 'read-only' }, 'Read only: dsh-os never changes these.'),
+        data.busy && h('span', { key: 'busy' }, 'Working…'),
+      ],
+    }, body), toast);
   }
 
   function SkillsIcon({ size }) {

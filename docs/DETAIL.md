@@ -79,4 +79,4 @@ Guides for kinds of work, learned from your chats. Each is a `SKILL.md` in `~/.d
 
 ## Mermaid
 
-```` ```mermaid ```` blocks in the chat are drawn as diagrams. **Source** shows the code, and **Expand** opens a view you can zoom and drag. The bundled library is [Mermaid](https://github.com/mermaid-js/mermaid) (MIT).
+```` ```mermaid ```` blocks in the chat are drawn as diagrams. The buttons at the top show the source, copy it, or expand the diagram into a view you can zoom and drag. The bundled library is [Mermaid](https://github.com/mermaid-js/mermaid) (MIT).

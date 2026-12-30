@@ -292,6 +292,7 @@ h1, h2, h3, .nothing-headline {
         whale(SMALL_ROWS, 28, 2.4), h('span', { className: 'nothing-wordmark' }, 'DeepSeek Harness'));
     }
 
+    /* __UI__ */
     /* __MEMORY_PAGE__ */
     /* __SKILLS_PAGE__ */
     /* __MERMAID__ */
@@ -299,18 +300,21 @@ h1, h2, h3, .nothing-headline {
     return {
       inject: ['theme', 'slots'],
       apply(ctx) {
-        installMemoryPage(ctx, require('react'));
-        installSkillsPage(ctx, require('react'));
-        installMermaid(ctx, require('react'), () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
+        const ui = createUi(require('react'), require('react-dom').createPortal);
+        installMemoryPage(ctx, require('react'), ui);
+        installSkillsPage(ctx, require('react'), ui);
+        installMermaid(ctx, require('react'), ui, () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
         ctx.effect(installSizing);
         ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));
-        ctx.effect(() => {
-          const style = document.createElement('style');
-          style.dataset.plugin = '@local/dsh-os';
-          style.textContent = CSS;
-          document.head.appendChild(style);
-          return () => style.remove();
-        });
+        for (const [name, css] of [['@local/dsh-os', CSS], ['@local/dsh-os/ui', UI_CSS]]) {
+          ctx.effect(() => {
+            const style = document.createElement('style');
+            style.dataset.plugin = name;
+            style.textContent = css;
+            document.head.appendChild(style);
+            return () => style.remove();
+          });
+        }
         // Lower priority wins the single seat over the shipped name.
         ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({
           name: 'sidebar.brand.name', priority: -10,

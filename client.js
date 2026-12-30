@@ -292,13 +292,486 @@ h1, h2, h3, .nothing-headline {
         whale(SMALL_ROWS, 28, 2.4), h('span', { className: 'nothing-wordmark' }, 'DeepSeek Harness'));
     }
 
-    // Browser half of memory: the sidebar entry and the Memory page. build.mjs inlines this into client.js.
+    // DSH's own controls for the Memory and Skills pages and Mermaid diagrams. build.mjs inlines this into client.js.
+//
+// Plugins must not load @deepseek-ai/dsh-client-ui-primitives, so markup, styles and behavior are
+// copied from DSH 0.4.0-rc.2: ui-primitives (Button, Input, Menu, Modal, Pill, Switch, Tag, Toast, CodeCard, ImageLightbox, ZoomControls),
+// ui-schedule (page, tabs, search, rows, detail pane) and ui-settings-subagent (model dropdown).
+// MIT license, see vendor/LICENSE-dsh.
 
-/** A dropdown that picks the model one of our background agents uses. Shared with the Skills page. */
-function createModelPicker(React) {
+// Lives in its own style element, so installSizing enlarges it like the app's stylesheets.
+const UI_CSS = `
+:is(.dsos-page, .dsos-card, .dsos-viewer) :focus-visible:not(input, textarea, .dsos-select, .dsos-detail) {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px;
+}
+.dsos-button {
+  box-sizing: border-box; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px;
+  height: 32px; padding: 0 12px; border: 0.5px solid transparent; border-radius: var(--dsw-radius-md);
+  background: transparent; color: var(--dsw-alias-label-primary);
+  font: inherit; font-size: 13px; line-height: 20px; white-space: nowrap; cursor: pointer;
+}
+.dsos-button:disabled { cursor: not-allowed; opacity: 0.4; }
+.dsos-button[data-variant='outline'] {
+  box-shadow: inset 0 0 0 var(--dsh-hairline-width, 0.5px) var(--dsos-outline, var(--dsw-alias-border-l3));
+}
+.dsos-button[data-variant='primary'] { background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-foreground); }
+.dsos-button[data-danger] { --dsos-outline: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
+.dsos-button[data-icon-only] { width: 28px; height: 28px; padding: 0; border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-tertiary); }
+.dsos-modal-footer .dsos-button { height: 36px; padding: 0 14px; font-size: 14px; line-height: 22px; }
+@media (hover: hover) {
+  .dsos-button:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+  .dsos-button[data-variant='primary']:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
+}
+.dsos-button[data-variant='ghost']:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }
+
+.dsos-switch {
+  box-sizing: border-box; position: relative; flex: 0 0 auto; width: 36px; height: 20px; padding: 2px;
+  border: 0; border-radius: 999px; corner-shape: round; background: var(--dsw-alias-border-l3); cursor: pointer;
+}
+.dsos-switch[aria-checked='true'] { background: var(--dsw-alias-brand-primary); }
+.dsos-switch > span {
+  display: block; width: 16px; height: 16px; border-radius: 50%; corner-shape: round;
+  background: var(--dsw-alias-switch-thumb); transition: transform 120ms ease;
+}
+.dsos-switch[aria-checked='true'] > span { background: var(--dsw-alias-label-primary-foreground); transform: translateX(16px); }
+
+.dsos-tag {
+  display: inline-flex; flex: none; align-items: center; border-radius: 999px; corner-shape: round;
+  padding: 1px 8px; font-size: 11px; line-height: 17px; font-weight: 500; white-space: nowrap;
+}
+.dsos-tag[data-tone='outline'] { border: 0.5px solid var(--dsw-alias-border-l4); color: var(--dsw-alias-label-tertiary); }
+.dsos-tag[data-tone='neutral'] { background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-label-secondary); }
+.dsos-tag[data-tone='success'] { background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 10%, transparent); color: var(--dsw-alias-state-success-primary); }
+.dsos-tag[data-tone='danger'] { background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent); color: var(--dsw-alias-state-error-primary); }
+
+.dsos-pill {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border: none; border-radius: 999px; corner-shape: round;
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary);
+  font: inherit; font-size: 12px; line-height: 18px; cursor: pointer;
+}
+@media (hover: hover) { .dsos-pill:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+
+.dsos-select-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; }
+.dsos-select {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 260px; height: 34px; padding: 0 12px;
+  border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background-color: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; line-height: 1.5; cursor: pointer;
+}
+.dsos-select > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsos-select > svg { flex: none; }
+.dsos-select:focus-visible { outline: none; border-color: var(--dsw-alias-state-business-primary); }
+.dsos-select:disabled { color: var(--dsw-alias-label-tertiary); cursor: default; }
+@media (hover: hover) { .dsos-select:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); } }
+
+.dsos-menu {
+  box-sizing: border-box; isolation: isolate; position: fixed; z-index: 1100; margin: 0; padding: 4px;
+  top: max(12px, var(--dsh-frame-overlay-top, 12px), calc(anchor(bottom) + 4px)); bottom: 12px; left: 12px; right: max(12px, anchor(right));
+  justify-self: end; align-self: start; position-try-fallbacks: --dsos-menu-above, --dsos-menu-window;
+  width: max-content; height: fit-content; min-width: min(anchor-size(width), calc(100vw - 24px)); max-width: min(360px, calc(100vw - 24px));
+  max-height: calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px)));
+  overflow-y: auto; border: 0; border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-menu-surface-fill); backdrop-filter: var(--dsw-menu-backdrop-filter);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1); box-shadow: var(--dsw-elevation-prominent);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+@position-try --dsos-menu-above { top: max(12px, var(--dsh-frame-overlay-top, 12px)); bottom: max(12px, calc(anchor(top) + 4px)); align-self: end; }
+@position-try --dsos-menu-window { top: max(12px, var(--dsh-frame-overlay-top, 12px)); bottom: 12px; align-self: safe start; }
+.dsos-menu-label { padding: 6px 8px; color: var(--dsw-alias-label-tertiary); font-size: 11px; line-height: 15px; }
+.dsos-menu-item {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; padding: 6px 8px; border: none;
+  border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary);
+  font: inherit; font-size: 13px; line-height: 20px; text-align: left; cursor: pointer;
+}
+.dsos-menu-item > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsos-menu-item > svg { flex: none; }
+.dsos-menu-item:focus-visible { background: var(--dsw-alias-interactive-bg-hover); outline: none; }
+@media (hover: hover) { .dsos-menu-item:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+
+.dsos-modal {
+  position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center;
+  padding: max(24px, var(--dsh-frame-overlay-top, 24px)) 24px;
+}
+.dsos-modal-mask { position: absolute; inset: var(--dsh-frame-chrome-top, 0px) 0 0; backdrop-filter: var(--dsw-mask-blur); background: var(--dsw-alias-bg-mask-1); }
+.dsos-modal-card {
+  box-sizing: border-box; position: relative; display: flex; flex-direction: column; gap: 20px;
+  width: min(380px, 100%); max-height: 100%; padding: 0 0 24px; overflow: hidden; border-radius: var(--dsw-radius-panel);
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-prominent);
+  animation: dsos-fade-in var(--ds-transition-duration) var(--ds-ease-in-out);
+}
+@keyframes dsos-fade-in { from { opacity: 0; } }
+.dsos-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 22px 24px 12px; }
+.dsos-modal-header h2 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 500; }
+.dsos-modal-card p { margin: 0; padding: 0 24px; font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
+.dsos-modal-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 0 24px; }
+
+.dsos-toast {
+  position: fixed; top: 40px; left: 50%; z-index: 1100; pointer-events: none; display: flex; align-items: center; gap: 10px;
+  width: max-content; max-width: min(640px, calc(100vw - 48px)); padding: 12px 16px; border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-toast-bg); color: var(--dsw-alias-toast-label); font-size: 14px; line-height: 22px; overflow-wrap: anywhere;
+  box-shadow: var(--dsw-shadow-lv3); transform: translateX(-50%);
+  animation: dsos-toast-in 160ms ease-out, dsos-toast-out 1000ms ease var(--dsos-hold) forwards;
+}
+.dsos-toast > svg { flex: none; color: var(--dsw-alias-state-success-primary); }
+.dsos-toast[data-error] > svg { color: var(--dsw-alias-state-warn-label); }
+@keyframes dsos-toast-in { from { opacity: 0; transform: translate(-50%, -6px); } }
+@keyframes dsos-toast-out { to { opacity: 0; visibility: hidden; } }
+
+.dsos-page {
+  display: flex; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
+  background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-size: 14px; line-height: 1.6;
+}
+.dsos-scroll {
+  flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; container-type: inline-size;
+  --dsh-scrollbar-width: 9px; --dsh-scrollbar-thumb-border: 2px;
+}
+.dsos-content {
+  box-sizing: border-box; display: flex; flex-direction: column; min-height: 100%; margin: 0 auto;
+  max-width: calc(960px + 2 * clamp(24px, 4vw, 48px)); padding: 0 clamp(24px, 4vw, 48px) 48px;
+}
+.dsos-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 28px; margin-bottom: 24px; }
+.dsos-heading h1 { min-width: 0; margin: 0; font-size: 20px; line-height: 28px; font-weight: 500; }
+.dsos-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dsos-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 14px; }
+.dsos-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.dsos-tab {
+  display: inline-flex; flex: none; align-items: center; height: 28px; padding: 0 10px; border: 0; border-radius: var(--dsw-radius-sm);
+  background: transparent; color: var(--dsw-alias-label-tertiary); font: inherit; font-size: 14px; line-height: 22px; white-space: nowrap; cursor: pointer;
+}
+.dsos-tab[aria-pressed='true'] { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+@media (hover: hover) { .dsos-tab:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+.dsos-search {
+  box-sizing: border-box; display: flex; flex: none; align-items: center; gap: 6px; height: 36px; margin-bottom: 16px; padding: 0 10px;
+  border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-md); color: var(--dsw-alias-label-tertiary); transition: border-color 0.15s;
+}
+@media (hover: hover) { .dsos-search:hover { border-color: var(--dsw-alias-border-l2); } }
+.dsos-search:focus-within { border-color: var(--dsw-alias-state-business-primary); }
+.dsos-search > svg { flex: none; }
+.dsos-search input {
+  flex: 1; min-width: 0; border: none; outline: none; background: transparent; color: var(--dsw-alias-label-primary);
+  font: inherit; font-size: 14px; line-height: 22px;
+}
+.dsos-search input::placeholder { color: var(--dsw-alias-label-tertiary); }
+.dsos-search input::-webkit-search-cancel-button { display: none; }
+.dsos-search .dsos-button { margin-right: -6px; }
+.dsos-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 14px; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 20px; }
+.dsos-empty { padding: 48px 20px; color: var(--dsw-alias-label-tertiary); font-size: 14px; text-align: center; }
+/* Reaches past the 960px column to the pane's edges and bottom. */
+.dsos-bleed { position: relative; flex: 1 0 280px; width: 100cqw; margin: 0 calc(50% - 50cqw) -48px; }
+
+.dsos-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.dsos-row {
+  box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: var(--dsw-radius-lg);
+  background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; text-align: left; overflow-wrap: anywhere;
+}
+button.dsos-row { cursor: pointer; }
+button.dsos-row[aria-expanded='true'] { background: var(--dsw-alias-interactive-bg-hover); }
+@media (hover: hover) { button.dsos-row:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+.dsos-row-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.dsos-row-title { display: flex; align-items: center; gap: 8px; font-weight: 500; line-height: 23px; }
+.dsos-row-body { margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 21px; }
+.dsos-row-meta { margin-top: 2px; color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 21px; }
+
+.dsos-detail {
+  --dsos-gutter: 24px; display: flex; flex: 0 0 47%; flex-direction: column; min-width: 0; min-height: 0;
+  border-left: 0.5px solid var(--dsw-alias-border-l4); background: var(--dsw-alias-bg-base);
+}
+.dsos-detail:focus-visible { outline: none; }
+.dsos-detail-bar { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 28px var(--dsos-gutter) 0; }
+.dsos-detail-bar h2 { flex: 1; min-width: 0; margin: 0; padding: 2px 0; font-size: 20px; line-height: 28px; font-weight: 500; overflow-wrap: anywhere; }
+.dsos-detail-bar .dsos-button { margin: 2px -8px 0 0; }
+.dsos-detail-scroll {
+  display: flex; flex: 1; flex-direction: column; gap: 20px; min-height: 0; overflow: auto; padding: 4px var(--dsos-gutter) 28px;
+  scrollbar-gutter: stable; overflow-wrap: anywhere; --dsh-scrollbar-width: 9px; --dsh-scrollbar-thumb-border: 2px;
+}
+.dsos-detail-scroll > * { flex: none; margin: 0; }
+.dsos-detail-meta { color: var(--dsw-alias-label-tertiary); font-size: 13px; line-height: 20px; }
+.dsos-detail-error { color: var(--dsw-alias-state-error-primary); }
+.dsos-prose { white-space: pre-wrap; line-height: 1.6; }
+.dsos-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.dsos-detail-footer {
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+  padding: 20px var(--dsos-gutter); border-top: 0.5px solid var(--dsw-alias-border-l4);
+}
+.dsos-field { display: grid; gap: 8px; min-width: 0; font-size: 14px; }
+.dsos-input {
+  box-sizing: border-box; display: block; width: 100%; height: 32px; margin: 0; padding: 0 8px; outline: 0;
+  border: 0.5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; line-height: 22px;
+}
+textarea.dsos-input {
+  height: auto; min-height: 280px; max-height: 60vh; field-sizing: content; padding: 12px; resize: none; transition: border-color 0.15s;
+  border-color: var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-base); line-height: 24px;
+  --dsh-scrollbar-width: 9px; --dsh-scrollbar-thumb-border: 2px; --dsh-scrollbar-track-margin: 12px;
+}
+@media (hover: hover) { textarea.dsos-input:hover { border-color: var(--dsw-alias-border-l2); } }
+.dsos-input.dsos-input:focus { outline: none; border-color: var(--dsw-alias-state-business-primary); }
+
+.dsos-card { margin: 16px 0; border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-markdown-code-block); color: var(--dsw-alias-label-primary); }
+.dsos-card-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px 8px 22px;
+  color: var(--dsw-alias-label-tertiary); font: 11px/18px var(--ds-font-family-code); user-select: none;
+}
+.dsos-card-actions { display: flex; flex: none; align-items: center; gap: 4px; }
+.dsos-card-actions .dsos-button { width: 24px; height: 24px; color: var(--dsw-alias-label-secondary); }
+.dsos-card-picture { padding: 6px 22px 20px; overflow: auto; text-align: center; cursor: zoom-in; }
+.dsos-card pre {
+  margin: 0; padding: 6px 22px 20px; background: none; font: var(--dsw-font-markdown-code-block); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.dsos-note { color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 20px; }
+
+.dsos-viewer {
+  width: 94vw; height: 90vh; max-width: none; max-height: none; padding: 0; overflow: hidden; border: 0; border-radius: var(--dsw-radius-panel);
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); box-shadow: var(--dsw-elevation-prominent);
+}
+.dsos-viewer::backdrop { background: var(--dsw-alias-bg-mask-1); backdrop-filter: var(--dsw-mask-blur); }
+.dsos-viewer-stage { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; cursor: grab; touch-action: none; user-select: none; }
+.dsos-viewer > .dsos-button {
+  position: absolute; top: 20px; right: 20px; z-index: 1; width: 36px; height: 36px; border: 0.5px solid var(--dsw-alias-border-l2-darkmode-thin);
+  border-radius: 999px; corner-shape: round; background: var(--dsw-specific-input-major); color: var(--dsw-alias-label-primary);
+}
+.dsos-zoom {
+  position: absolute; bottom: 14px; left: 50%; z-index: 1; display: flex; align-items: center; gap: 2px; padding: 4px 6px; transform: translateX(-50%);
+  border: 0.5px solid var(--dsw-alias-border-l3); border-radius: var(--dsw-radius-lg); background: var(--dsw-alias-bg-layer-1); box-shadow: var(--dsw-elevation-soft);
+}
+.dsos-zoom .dsos-button { height: 28px; border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 18px; }
+.dsos-zoom .dsos-button:not([data-icon-only]) { min-width: 58px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) { .dsos-detail { --dsos-gutter: 20px; } }
+@media (max-width: 760px) {
+  .dsos-page:has(> .dsos-detail) > .dsos-scroll { display: none; }
+  .dsos-detail { flex-basis: 100%; border-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsos-switch > span { transition: none; }
+  .dsos-modal-card { animation: none; }
+  .dsos-toast { animation: dsos-toast-out 1000ms ease var(--dsos-hold) forwards; }
+}
+`;
+
+function createUi(React, createPortal) {
   const h = React.createElement;
-  const { useCallback, useEffect, useState } = React;
-  return function ModelPicker({ role, label, onNotice }) {
+  const { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } = React;
+
+  // Lines, except `{ fill }` shapes.
+  const ICONS = {
+    plus: ['0 0 16 16', 'M8 2V14', 'M2 8H14'],
+    minus: ['0 0 16 16', 'M2 8H14'],
+    code: ['0 0 16 16', 'M6.27612 1.5L4.52612 14.5', 'M11.4739 1.5L9.72388 14.5', 'M2.39868 5.5H14.0681', 'M1.93188 10.5H13.6013'],
+    eye: ['0 0 16 16', 'M1.5 8C3.36 4.41 5.52 2.63 8 2.63C10.48 2.63 12.64 4.41 14.5 8C12.64 11.59 10.48 13.37 8 13.37C5.52 13.37 3.36 11.59 1.5 8Z', 'M10.25 8A2.25 2.25 0 1 1 5.75 8A2.25 2.25 0 1 1 10.25 8Z'],
+    copy: ['0 0 16 16', 'M3.52075 4.07373H9.91395A2 2 0 0 1 11.91395 6.07373V12.46693A2 2 0 0 1 9.91395 14.46693H3.52075A2 2 0 0 1 1.52075 12.46693V6.07373A2 2 0 0 1 3.52075 4.07373Z', { fill: 'M11.9792 1.53296C13.36 1.53296 14.4792 2.65225 14.4792 4.03296V9.42847C14.4792 10.3756 13.9521 11.1987 13.1755 11.6228V10.3298C13.3652 10.0787 13.4792 9.7674 13.4792 9.42847V4.03296C13.4792 3.20453 12.8077 2.53296 11.9792 2.53296H6.58374C6.27966 2.53301 5.99684 2.6235 5.7605 2.77905H4.42358C4.85652 2.03463 5.66056 1.53304 6.58374 1.53296H11.9792Z' }],
+    fullscreen: ['0 0 16 16', { fill: 'M2.33154 9.40576V13.1685C2.3318 13.4444 2.55556 13.6685 2.83154 13.6685H6.49463V14.6685H2.83154C2.00328 14.6685 1.3318 13.9967 1.33154 13.1685V9.40576H2.33154ZM13.1685 1.33154C13.9964 1.33199 14.6683 2.00352 14.6685 2.83154V6.40576H13.6685V2.83154C13.6683 2.5558 13.4441 2.33199 13.1685 2.33154H9.49463V1.33154H13.1685Z' }, 'M9.4292 6.57077L13.914 2.08594', 'M6.57077 9.4292L2.08594 13.914'],
+    search: ['0 0 16 16', 'M6.58727 11.8586C9.55061 11.8586 11.9529 9.45637 11.9529 6.49304C11.9529 3.5297 9.55061 1.12744 6.58727 1.12744C3.62394 1.12744 1.22168 3.5297 1.22168 6.49304C1.22168 9.45637 3.62394 11.8586 6.58727 11.8586Z', 'M10.2991 10.3933L14.7783 14.8725'],
+    close: ['0 0 16 16', 'M2.5 2.5L13.5 13.5', 'M13.5 2.5L2.5 13.5'],
+    chevron: ['1 1 14 14', 'M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6'],
+    check: ['0 0 16 16', 'M2.25 8.5L5.49732 11.7473C5.90519 12.1552 6.57263 12.1344 6.95426 11.7018L13.75 4'],
+    refresh: ['0 0 16 16', 'M14.5001 8C14.5 9.28552 14.1188 10.5422 13.4045 11.611C12.6903 12.6799 11.6752 13.5129 10.4875 14.0049C9.29982 14.4968 7.99295 14.6255 6.73212 14.3747C5.4713 14.124 4.31314 13.505 3.4041 12.596C2.49514 11.687 1.87614 10.5288 1.62537 9.26798C1.37459 8.00716 1.50331 6.70028 1.99525 5.51261C2.48719 4.32494 3.32025 3.30981 4.3891 2.59557C5.45795 1.88134 6.71458 1.50008 8.0001 1.5C9.9001 1.5 11.7001 2.3 13.0001 3.6L14.5001 5.1', 'M14.4999 1.5V5.1H10.8999'],
+    trash: ['0 0 16 16', 'M1.28149 3.88831H14.7187', 'M5.41602 3.88833V2.47962C5.41602 2.29282 5.52492 2.11366 5.71876 1.98157C5.9126 1.84948 6.17551 1.77527 6.44964 1.77527H9.55053C9.82466 1.77527 10.0876 1.84948 10.2814 1.98157C10.4753 2.11366 10.5842 2.29282 10.5842 2.47962V3.88833', 'M2.57349 3.88831L3.19366 13.2943C3.21937 13.5502 3.33952 13.7872 3.53065 13.9593C3.72178 14.1313 3.97016 14.2259 4.22729 14.2246H11.7728C12.0299 14.2259 12.2783 14.1313 12.4694 13.9593C12.6605 13.7872 12.7807 13.5502 12.8064 13.2943L13.4266 3.88831', 'M6.44946 6.98926V11.1238', 'M9.55054 6.98926V11.1238'],
+    warning: ['0 0 16 16', 'M8 14.5C11.5899 14.5 14.5 11.5899 14.5 8C14.5 4.41015 11.5899 1.5 8 1.5C4.41015 1.5 1.5 4.41015 1.5 8C1.5 11.5899 4.41015 14.5 8 14.5Z', 'M8 4.29199V9.79199', 'M8 10.708V11.708'],
+    done: ['0 0 16 16', 'M8 14.5C11.5899 14.5 14.5 11.5899 14.5 8C14.5 4.41015 11.5899 1.5 8 1.5C4.41015 1.5 1.5 4.41015 1.5 8C1.5 11.5899 4.41015 14.5 8 14.5Z', 'M4.5 8L7 10.5L11.5 6'],
+  };
+  function Icon({ name, size = 16 }) {
+    const [viewBox, ...paths] = ICONS[name];
+    return h('svg', { width: size, height: size, viewBox, fill: 'none', stroke: 'currentColor', strokeWidth: 1, 'aria-hidden': true },
+      paths.map((p, i) => h('path', p.fill
+        ? { key: i, d: p.fill, fill: 'currentColor', stroke: 'none' } : { key: i, d: p, vectorEffect: 'non-scaling-stroke' })));
+  }
+
+  /** `variant` is outline, primary or ghost. With `label`, only the icon shows. */
+  function Button({ variant = 'outline', danger, icon, label, children, ...rest }) {
+    return h('button', {
+      type: 'button', className: 'dsos-button', 'data-variant': label ? 'ghost' : variant, 'data-danger': danger ? '' : undefined,
+      'data-icon-only': label ? '' : undefined, 'aria-label': label, title: label, ...rest,
+    }, icon && h(Icon, { name: icon, size: 14 }), children);
+  }
+
+  const Switch = ({ checked, onChange, label }) => h('button', {
+    type: 'button', role: 'switch', className: 'dsos-switch', 'aria-checked': checked, 'aria-label': label, onClick: () => onChange(!checked),
+  }, h('span'));
+
+  const Tag = ({ tone = 'neutral', children }) => h('span', { className: 'dsos-tag', 'data-tone': tone }, children);
+  const Pill = ({ onClick, children }) => h('button', { type: 'button', className: 'dsos-pill', onClick }, children);
+  const Empty = ({ children }) => h('div', { className: 'dsos-empty', role: 'status' }, children);
+
+  function Search({ label, value, onChange }) {
+    const input = useRef(null);
+    return h('div', { className: 'dsos-search' }, h(Icon, { name: 'search', size: 14 }),
+      h('input', { ref: input, type: 'search', value, placeholder: label, 'aria-label': label, onChange: (e) => onChange(e.target.value) }),
+      value && h(Button, { icon: 'close', label: 'Clear search', onClick: () => { onChange(''); input.current.focus(); } }));
+  }
+
+  /** Dropdown. `items` are `{ id, label }` choices and `{ heading }` group names. */
+  function Select({ label, value, items, onChange, disabled }) {
+    const [open, setOpen] = useState(false);
+    const id = useId();
+    const anchorName = `--dsos-${id.replace(/[^\w-]/g, '')}`;
+    const trigger = useRef(null);
+    const list = useRef(null);
+
+    useEffect(() => {
+      if (!open) return undefined;
+      const rows = () => [...list.current.querySelectorAll('button')];
+      rows()[0]?.focus();
+      const close = () => { setOpen(false); trigger.current?.focus(); };
+      const outside = (event) => {
+        if (!list.current?.contains(event.target) && !trigger.current?.contains(event.target)) setOpen(false);
+      };
+      const keydown = (event) => {
+        if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+        const all = rows();
+        const at = all.indexOf(document.activeElement);
+        if (at < 0 && document.activeElement !== trigger.current) return;
+        const next = { ArrowDown: at + 1, ArrowUp: at < 0 ? -1 : at - 1, Home: 0, End: -1 }[event.key];
+        if (next !== undefined) all.at(next % all.length)?.focus();
+        else if (event.key === 'Escape' || (event.key === 'Tab' && (event.shiftKey || at < 0))) close();
+        else if (event.key === 'Tab') all[at].click();
+        else return;
+        event.preventDefault();
+      };
+      document.addEventListener('pointerdown', outside);
+      document.addEventListener('keydown', keydown, true);
+      return () => {
+        document.removeEventListener('pointerdown', outside);
+        document.removeEventListener('keydown', keydown, true);
+      };
+    }, [open]);
+
+    const choose = (next) => {
+      setOpen(false);
+      trigger.current?.focus();
+      if (next !== value) onChange(next);
+    };
+    return h('span', { className: 'dsos-select-label' }, h('span', { id: `${id}-label` }, label),
+      h('button', {
+        ref: trigger, type: 'button', className: 'dsos-select', style: { anchorName }, disabled, 'aria-haspopup': 'menu', 'aria-expanded': open,
+        'aria-labelledby': `${id}-label ${id}-value`, onClick: () => setOpen(!open),
+      }, h('span', { id: `${id}-value` }, items.find((item) => item.id === value)?.label), h(Icon, { name: 'chevron', size: 12 })),
+      open && createPortal(h('div', {
+        ref: list, className: 'dsos-menu', role: 'menu', 'aria-labelledby': `${id}-label`, style: { positionAnchor: anchorName }, onClick: (e) => e.stopPropagation(),
+      }, items.map((item) => (item.heading
+        ? h('div', { key: `heading:${item.heading}`, className: 'dsos-menu-label', role: 'presentation' }, item.heading)
+        : h('button', {
+          key: item.id, type: 'button', role: 'menuitemradio', className: 'dsos-menu-item', 'aria-checked': item.id === value, title: item.label,
+          onClick: () => choose(item.id),
+        }, h('span', null, item.label), item.id === value && h(Icon, { name: 'check', size: 14 }))))), document.body));
+  }
+
+  /** Confirmation dialog for an action that cannot be taken back. */
+  function Confirm({ title, action, onConfirm, onClose, children }) {
+    const card = useRef(null);
+    const close = useRef(onClose);
+    close.current = onClose;
+    useLayoutEffect(() => {
+      const previous = document.activeElement;
+      card.current.querySelector('[data-modal-autofocus]').focus();
+      const keydown = (event) => {
+        if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          close.current();
+        } else if (event.key === 'Tab') {
+          const all = [...card.current.querySelectorAll('button')];
+          const edge = event.shiftKey ? all[0] : all.at(-1);
+          if (document.activeElement !== edge && card.current.contains(document.activeElement)) return;
+          event.preventDefault();
+          (event.shiftKey ? all.at(-1) : all[0]).focus();
+        }
+      };
+      document.addEventListener('keydown', keydown);
+      return () => {
+        document.removeEventListener('keydown', keydown);
+        if (previous?.isConnected) previous.focus();
+      };
+    }, []);
+    return createPortal(h('div', { className: 'dsos-modal', role: 'presentation' },
+      h('div', { className: 'dsos-modal-mask', 'aria-hidden': true, onClick: onClose }),
+      h('div', { ref: card, className: 'dsos-modal-card', role: 'dialog', 'aria-modal': true, 'aria-label': title },
+        h('div', null,
+          h('div', { className: 'dsos-modal-header' }, h('h2', null, title), h(Button, { icon: 'close', label: 'Close', onClick: onClose })),
+          h('p', null, children)),
+        h('div', { className: 'dsos-modal-footer' },
+          h(Button, { 'data-modal-autofocus': '', onClick: onClose }, 'Cancel'),
+          h(Button, { danger: true, onClick: () => { onClose(); onConfirm(); } }, action)))), document.body);
+  }
+
+  function Toast({ text, error, onDone }) {
+    const hold = error ? 6000 : 3000;
+    useEffect(() => {
+      const timer = setTimeout(onDone, hold + 1000);
+      return () => clearTimeout(timer);
+    }, []);
+    return createPortal(h('div', { className: 'dsos-toast', role: 'alert', 'data-error': error ? '' : undefined, style: { '--dsos-hold': `${hold}ms` } },
+      h(Icon, { name: error ? 'warning' : 'done' }), h('span', null, text)), document.body);
+  }
+
+  /** Returns `notify(text, isError)` and the toast to render. */
+  function useToast() {
+    const [shown, setShown] = useState(null);
+    const notify = useCallback((text, error = false) => {
+      if (text) setShown((old) => ({ text, error, id: (old?.id ?? 0) + 1 }));
+    }, []);
+    return [notify, shown && h(Toast, { key: shown.id, text: shown.text, error: shown.error, onDone: () => setShown(null) })];
+  }
+
+  /** `picker` sits right of the tabs, `detail` is the side pane, which Escape closes through `onClose`. */
+  function Page({ title, actions, tabs, tab, onTab, picker, search, meta, detail, onClose, children }) {
+    const keydown = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !detail || event.target.closest('[role="dialog"], [role="menu"]')) return;
+      event.preventDefault();
+      onClose();
+    };
+    return h('section', { className: 'dsos-page', 'aria-label': title, onKeyDown: keydown },
+      h('div', { className: 'dsos-scroll' }, h('div', { className: 'dsos-content' },
+        h('div', { className: 'dsos-heading' }, h('h1', null, title), h('div', { className: 'dsos-actions' }, actions)),
+        h('div', { className: 'dsos-filters' },
+          h('div', { className: 'dsos-tabs', role: 'group', 'aria-label': `${title} views` }, tabs.map((name) => h('button', {
+            key: name, type: 'button', className: 'dsos-tab', 'aria-pressed': tab === name, onClick: () => onTab(name),
+          }, name))), picker),
+        search,
+        h('div', { className: 'dsos-meta' }, meta),
+        children)),
+      detail);
+  }
+
+  /** One list entry. With `onClick` the whole row is a button that opens its detail. */
+  function Row({ title, tag, body, meta, trailing, open, onClick }) {
+    return h('li', null, h(onClick ? 'button' : 'div', {
+      className: 'dsos-row', ...onClick ? { type: 'button', onClick, 'aria-expanded': open } : {},
+    }, h('span', { className: 'dsos-row-text' },
+      h('span', { className: 'dsos-row-title' }, title, tag),
+      body && h('span', { className: 'dsos-row-body' }, body),
+      meta && h('span', { className: 'dsos-row-meta' }, meta)), trailing));
+  }
+  const List = ({ children }) => h('ul', { className: 'dsos-list' }, children);
+
+  /** Side pane. While `editing`, Escape does not discard the draft. */
+  function Detail({ title, editing, footer, onClose, children }) {
+    const pane = useRef(null);
+    useEffect(() => {
+      const previous = document.activeElement;
+      // Not when another row was clicked, which already has focus.
+      return () => { if (previous?.isConnected && document.activeElement === document.body) previous.focus({ preventScroll: true }); };
+    }, []);
+    // Also after Save and Cancel, whose buttons go away with the draft.
+    useEffect(() => { pane.current.focus({ preventScroll: true }); }, [editing]);
+    return h('aside', {
+      ref: pane, className: 'dsos-detail', tabIndex: -1, 'aria-label': title,
+      onKeyDown: (event) => { if (editing && event.key === 'Escape') event.stopPropagation(); },
+    },
+    h('div', { className: 'dsos-detail-bar' }, h('h2', null, title), h(Button, { icon: 'close', label: 'Close', onClick: onClose })),
+    h('div', { className: 'dsos-detail-scroll' }, children),
+    footer && h('footer', { className: 'dsos-detail-footer' }, footer));
+  }
+
+  /** Unsaved edits by item, kept on the page so that closing the pane does not lose them. */
+  function useDrafts() {
+    const [drafts, setDrafts] = useState({});
+    return (key) => ({ draft: drafts[key], setDraft: (draft) => setDrafts((old) => ({ ...old, [key]: draft })) });
+  }
+
+  const Field = ({ label, value, onChange, multiline }) => h('label', { className: 'dsos-field' }, label,
+    h(multiline ? 'textarea' : 'input', { className: 'dsos-input', value, onChange: (e) => onChange(e.target.value) }));
+
+  /** Dropdown for the model one of our background agents uses. */
+  function ModelPicker({ role, label, notify }) {
     const [data, setData] = useState(null);
     const call = useCallback(async (body) => {
       const response = await fetch('api/dsh-os/memory', {
@@ -309,57 +782,48 @@ function createModelPicker(React) {
       if (!response.ok) throw new Error(result.error || `Request failed (HTTP ${response.status}).`);
       return result;
     }, []);
-    const load = useCallback(() => call({ action: 'models' }).then(setData).catch((e) => onNotice(e.message)), [call, onNotice]);
+    const load = useCallback(() => call({ action: 'models' }).then(setData).catch((e) => notify(e.message, true)), [call, notify]);
     useEffect(() => { load(); }, [load]);
 
+    const key = (m) => JSON.stringify([m.provider, m.model]);
     const picked = data?.picked[role];
-    const value = picked ? JSON.stringify([picked.provider, picked.model]) : '';
-    const listed = data?.models.some((m) => m.provider === picked?.provider && m.model === picked?.model);
-    const providers = [...new Set((data?.models ?? []).map((m) => m.provider))];
-    const choose = async (event) => {
-      const [provider, model] = event.target.value ? JSON.parse(event.target.value) : [];
+    const models = data?.models ?? [];
+    const items = [{ id: '', label: 'Same as the chat' }];
+    if (picked && !models.some((m) => key(m) === key(picked))) items.push({ id: key(picked), label: `${picked.model} (not listed)` });
+    for (const id of new Set(models.map((m) => m.provider))) {
+      const group = models.filter((m) => m.provider === id);
+      items.push({ heading: group[0].providerName }, ...group.map((m) => ({ id: key(m), label: m.name })));
+    }
+    const choose = async (next) => {
+      const [provider, model] = next ? JSON.parse(next) : [];
       try {
         const { message } = await call({ action: 'set-model', role, provider, model });
-        onNotice(message);
+        notify(message);
         await load();
       } catch (failure) {
-        onNotice(failure.message);
+        notify(failure.message, true);
       }
     };
-    return h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, label,
-      h('select', {
-        value, onChange: choose, disabled: !data,
-        style: { maxWidth: 240, background: 'var(--dsw-alias-bg-base)', color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 999, padding: '4px 10px', font: 'inherit' },
-      },
-      h('option', { value: '' }, "Same as the chat"),
-      picked && !listed && h('option', { value }, `${picked.model} (not listed)`),
-      providers.map((id) => h('optgroup', { key: id, label: data.models.find((m) => m.provider === id).providerName },
-        data.models.filter((m) => m.provider === id).map((m) => h('option', { key: m.model, value: JSON.stringify([m.provider, m.model]) }, m.name))))));
-  };
+    return h(Select, { label, items, value: picked ? key(picked) : '', onChange: choose, disabled: !data });
+  }
+
+  return { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Pill, Row, Search, Switch, Tag, useDrafts, useToast };
 }
 
-function installMemoryPage(ctx, React) {
+    // Browser half of memory: the sidebar entry and the Memory page. build.mjs inlines this into client.js.
+
+function installMemoryPage(ctx, React, ui) {
   const h = React.createElement;
   const { useCallback, useEffect, useMemo, useRef, useState } = React;
   const ID = 'dsh-os-memory';
-  const ModelPicker = createModelPicker(React);
+  const { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Pill, Row, Search, Switch, Tag, useDrafts, useToast } = ui;
   const API = 'api/dsh-os/memory';
   const RED = '#D71921';
   const COLORS = { Projects: RED, Preferences: '#FFB02E', Knowledge: 'currentColor', Daily: '#8F8F8F', Inbox: '#8F8F8F' };
   const text = 'var(--dsw-alias-label-primary)';
-  const muted = 'var(--dsw-alias-label-secondary)';
-  const line = '1px solid var(--dsw-alias-border-l2)';
-  const panel = 'var(--dsw-alias-bg-layer-1)';
-  const field = { width: '100%', boxSizing: 'border-box', background: 'transparent', color: text, border: line, borderRadius: 8, padding: '8px 10px', font: 'inherit' };
 
   const when = (at) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  const button = (label, onClick, { on, danger, disabled, key } = {}) => h('button', {
-    key: key ?? label, type: 'button', onClick, disabled, 'aria-pressed': on,
-    style: {
-      background: on ? text : 'transparent', color: on ? 'var(--dsw-alias-bg-base)' : danger ? RED : text, border: line, borderRadius: 999,
-      padding: '4px 14px', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.4 : 1, font: 'inherit', fontSize: 13,
-    },
-  }, label);
+  const join = (...parts) => parts.filter(Boolean).join(' · ');
 
   /** Small force layout. Notes already placed start where they were. */
   function layout(nodes, links, old) {
@@ -468,7 +932,7 @@ function installMemoryPage(ctx, React) {
 
     return h('svg', {
       ref: svg, onPointerDown: (e) => down(e, null), onPointerMove: move, onPointerUp: up, onPointerCancel: up,
-      style: { flex: 1, minWidth: 0, height: '100%', color: text, cursor: 'grab', touchAction: 'none', userSelect: 'none' },
+      style: { position: 'absolute', inset: 0, width: '100%', height: '100%', color: text, cursor: 'grab', touchAction: 'none', userSelect: 'none' },
     }, h('g', { transform: `translate(${size.width / 2 + view.x} ${size.height / 2 + view.y}) scale(${view.k})` },
       data.links.map((l) => {
         const a = points.get(l.source); const b = points.get(l.target);
@@ -497,45 +961,39 @@ function installMemoryPage(ctx, React) {
       })));
   }
 
-  function Note({ note, data, onSelect, onAct }) {
-    const [draft, setDraft] = useState(null);
+  function Note({ note, data, draft, setDraft, onSelect, onAct }) {
     const byId = new Map(data.notes.map((n) => [n.id, n]));
     const linked = data.links.flatMap((l) => (l.source === note.id ? [l.target] : l.target === note.id ? [l.source] : [])).map((id) => byId.get(id)).filter(Boolean);
     const { read, shown, helped, wrong, problem } = note.stats;
+    const field = (key, label, multiline) => h(Field, { label, multiline, value: draft[key], onChange: (value) => setDraft({ ...draft, [key]: value }) });
 
-    const input = (key, label, rows) => h('label', { style: { display: 'block', marginTop: 12, fontSize: 12, color: muted } }, label,
-      h(rows ? 'textarea' : 'input', {
-        value: draft[key], rows, onChange: (e) => setDraft({ ...draft, [key]: e.target.value }),
-        style: { ...field, marginTop: 4, resize: rows ? 'vertical' : undefined },
-      }));
-
-    return h('aside', { style: { width: 'min(420px, 50%)', borderLeft: line, padding: 20, overflow: 'auto', background: panel, boxSizing: 'border-box' } },
-      h('div', { style: { display: 'flex', gap: 12, alignItems: 'start', justifyContent: 'space-between' } },
-        h('h3', { style: { margin: 0, fontSize: 18, overflowWrap: 'anywhere' } }, note.title), button('Close', () => onSelect(null))),
-      h('div', { style: { color: muted, fontSize: 12, marginTop: 6 } }, `${note.folder}, updated ${note.updated}`),
-      h('div', { style: { color: muted, fontSize: 12 } }, `Shown ${shown}, read ${read}, helped ${helped}, wrong ${wrong}`),
-      problem && h('div', { style: { color: RED, fontSize: 12, marginTop: 4 } }, `Marked wrong: ${problem}`),
-      draft ? h('div', null,
-        input('summary', 'Summary'), input('keywords', 'Keywords'), input('content', 'Content. Link notes with [[Folder/Title]].', 14),
-        h('div', { style: { display: 'flex', gap: 8, marginTop: 12 } },
-          button('Save', async () => { if (await onAct({ action: 'save', id: note.id, ...draft })) setDraft(null); }),
-          button('Cancel', () => setDraft(null))))
-        : h('div', null,
-          note.summary && h('p', { style: { margin: '14px 0 0' } }, note.summary),
-          h('div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 14, lineHeight: 1.6 } }, note.body),
-          note.keywords && h('div', { style: { color: muted, fontSize: 12, marginTop: 14 } }, `Keywords: ${note.keywords}`),
-          note.workspace && h('div', { style: { color: muted, fontSize: 12, marginTop: 4, overflowWrap: 'anywhere' } }, `Folder: ${note.workspace}`),
-          linked.length > 0 && h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 } },
-            linked.map((n) => button(n.title, () => onSelect(n.id), { key: n.id }))),
-          h('div', { style: { display: 'flex', gap: 8, marginTop: 20 } },
-            button('Edit', () => setDraft({ summary: note.summary, keywords: note.keywords, content: note.body })),
-            button('Archive', async () => { if (await onAct({ action: 'archive', id: note.id })) onSelect(null); }, { danger: true }))));
+    return h(Detail, {
+      title: note.title, editing: !!draft, onClose: () => onSelect(null),
+      footer: draft ? [
+        h(Button, { key: 'cancel', variant: 'ghost', onClick: () => setDraft(null) }, 'Cancel'),
+        h(Button, { key: 'save', variant: 'primary', onClick: async () => { if (await onAct({ action: 'save', id: note.id, ...draft })) setDraft(null); } }, 'Save'),
+      ] : [
+        h(Button, { key: 'archive', danger: true, onClick: async () => { if (await onAct({ action: 'archive', id: note.id })) onSelect(null); } }, 'Archive'),
+        h(Button, { key: 'edit', onClick: () => setDraft({ summary: note.summary, keywords: note.keywords, content: note.body }) }, 'Edit'),
+      ],
+    },
+    h('div', { className: 'dsos-detail-meta' },
+      h('div', null, `${note.folder}, updated ${note.updated}`),
+      h('div', null, `Shown ${shown}, read ${read}, helped ${helped}, wrong ${wrong}`),
+      problem && h('div', { className: 'dsos-detail-error' }, `Marked wrong: ${problem}`)),
+    draft ? [
+      h(React.Fragment, { key: 'fields' }, field('summary', 'Summary'), field('keywords', 'Keywords'), field('content', 'Content. Link notes with [[Folder/Title]].', true)),
+    ] : [
+      note.summary && h('p', { key: 'summary' }, note.summary),
+      h('div', { key: 'body', className: 'dsos-prose' }, note.body),
+      (note.keywords || note.workspace) && h('div', { key: 'meta', className: 'dsos-detail-meta' },
+        note.keywords && h('div', null, `Keywords: ${note.keywords}`), note.workspace && h('div', null, `Folder: ${note.workspace}`)),
+      linked.length > 0 && h('div', { key: 'linked', className: 'dsos-pills' }, linked.map((n) => h(Pill, { key: n.id, onClick: () => onSelect(n.id) }, n.title))),
+    ]);
   }
 
-  const rows = { flex: 1, overflow: 'auto', padding: '8px 20px 20px' };
-
   function Activity({ entries }) {
-    if (!entries.length) return h('div', { style: { margin: 'auto', color: muted } }, 'The librarian has not run yet.');
+    if (!entries.length) return h(Empty, null, 'The librarian has not run yet.');
     const names = { review: 'Review', remember: 'Request', tidy: 'Tidy', skill: 'Skill builder' };
     const describe = (a) => [
       a.saved?.length && `saved ${a.saved.join(', ')}`,
@@ -544,50 +1002,59 @@ function installMemoryPage(ctx, React) {
       a.marks?.length && a.marks.map((m) => `${m.note} ${m.helped ? 'helped' : 'was wrong'}`).join(', '),
       a.skipped?.length && `skipped ${a.skipped.join('; ')}`,
     ].filter(Boolean).join('. ') || 'nothing to change';
-    return h('div', { style: rows }, entries.map((a, i) => h('div', { key: i, style: { borderBottom: line, padding: '10px 0', overflowWrap: 'anywhere' } },
-      h('div', { style: { fontSize: 12, color: muted } }, [names[a.kind] ?? a.kind, when(a.at), a.project, a.model].filter(Boolean).join(' · ')),
-      h('div', { style: a.error ? { color: RED } : undefined }, a.error ? `Failed: ${a.error}` : describe(a)))));
+    return h(List, null, entries.map((a, i) => h(Row, {
+      key: i, title: names[a.kind] ?? a.kind, tag: a.error && h(Tag, { tone: 'danger' }, 'Failed'),
+      body: a.error || describe(a), meta: join(when(a.at), a.project, a.model),
+    })));
   }
 
   function Scores({ entries }) {
-    if (!entries.length) return h('div', { style: { margin: 'auto', color: muted } }, 'No task has been judged yet.');
-    const average = entries.reduce((sum, t) => sum + t.score, 0) / entries.length;
-    return h('div', { style: rows },
-      h('div', { style: { color: muted, fontSize: 13, padding: '6px 0' } }, `Average ${average.toFixed(1)} of 5 over ${entries.length} task${entries.length === 1 ? '' : 's'}`),
-      entries.map((t) => h('div', { key: t.id, style: { borderBottom: line, padding: '10px 0', display: 'flex', gap: 14, overflowWrap: 'anywhere' } },
-        h('div', { style: { fontSize: 22, minWidth: 24, color: t.score <= 2 ? RED : text } }, t.score),
-        h('div', { style: { flex: 1, minWidth: 0 } },
-          h('div', null, t.about), h('div', { style: { color: muted, fontSize: 13 } }, t.why),
-          h('div', { style: { color: muted, fontSize: 12 } },
-            [when(t.at), t.rating && `you gave a thumbs ${t.rating === 'positive' ? 'up' : 'down'}`, t.model].filter(Boolean).join(' · '))))));
+    if (!entries.length) return h(Empty, null, 'No task has been judged yet.');
+    return h(List, null, entries.map((t) => h(Row, {
+      key: t.id, title: t.about, body: t.why,
+      trailing: h(Tag, { tone: t.score >= 4 ? 'success' : t.score <= 2 ? 'danger' : 'neutral' }, `${t.score} of 5`),
+      meta: join(when(t.at), t.rating && `you gave a thumbs ${t.rating === 'positive' ? 'up' : 'down'}`, t.model),
+    })));
   }
 
   function Habits({ habits, onAct }) {
-    if (!habits.length) return h('div', { style: { margin: 'auto', color: muted, padding: 24, textAlign: 'center' } }, 'No habits found. One that costs points in 3 tasks becomes a standing instruction.');
-    return h('div', { style: rows }, habits.map((x) => h('div', { key: x.id, style: { borderBottom: line, padding: '10px 0', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', overflowWrap: 'anywhere' } },
-      h('div', { style: { flex: 1, minWidth: 200 } },
-        h('div', null, x.what), h('div', { style: { fontSize: 13, color: muted } }, x.fix),
-        h('div', { style: { fontSize: 12, color: x.state === 'on' ? RED : muted } },
-          `${x.state === 'on' ? 'Applied to new chats' : x.state === 'off' ? 'Switched off' : 'Watching'} · seen in ${x.seen} task${x.seen === 1 ? '' : 's'}`)),
-      x.state === 'on' ? button('Switch off', () => onAct({ action: 'habit', id: x.id, state: 'off' }))
-        : button('Apply', () => onAct({ action: 'habit', id: x.id, state: 'on' })),
-      button('Remove', () => onAct({ action: 'forget-habit', id: x.id }), { danger: true }))));
+    const [confirm, setConfirm] = useState(null);
+    if (!habits.length) return h(Empty, null, 'No habits found. One that costs points in 3 tasks becomes a standing instruction.');
+    return h(React.Fragment, null, h(List, null, habits.map((x) => h(Row, {
+      key: x.id, title: x.what, body: x.fix,
+      tag: x.state === 'on' ? h(Tag, { tone: 'success' }, 'Applied') : h(Tag, { tone: 'outline' }, x.state === 'off' ? 'Switched off' : 'Watching'),
+      meta: `Seen in ${x.seen} task${x.seen === 1 ? '' : 's'}`,
+      trailing: [
+        h(Switch, { key: 'switch', checked: x.state === 'on', label: `Apply to new chats: ${x.what}`, onChange: (on) => onAct({ action: 'habit', id: x.id, state: on ? 'on' : 'off' }) }),
+        h(Button, { key: 'remove', icon: 'trash', label: 'Remove', onClick: () => setConfirm(x) }),
+      ],
+    }))),
+    confirm && h(Confirm, {
+      title: 'Remove this habit?', action: 'Remove', onClose: () => setConfirm(null), onConfirm: () => onAct({ action: 'forget-habit', id: confirm.id }),
+    }, confirm.what));
   }
 
   function Archive({ notes, onAct }) {
     const [confirm, setConfirm] = useState(null);
-    if (!notes.length) return h('div', { style: { margin: 'auto', color: muted } }, 'Nothing is archived.');
-    return h('div', { style: rows }, notes.map((n) => h('div', { key: n.id, style: { borderBottom: line, padding: '10px 0', display: 'flex', gap: 10, alignItems: 'center' } },
-      h('div', { style: { flex: 1, minWidth: 0 } }, h('div', null, n.name), h('div', { style: { fontSize: 12, color: muted } }, n.summary)),
-      button('Restore', () => onAct({ action: 'restore', id: n.id })),
-      button(confirm === n.id ? 'Click again to delete' : 'Delete for good',
-        () => (confirm === n.id ? onAct({ action: 'purge', id: n.id }) : setConfirm(n.id)), { danger: true, key: 'purge' }))));
+    if (!notes.length) return h(Empty, null, 'Nothing is archived.');
+    return h(React.Fragment, null,
+      h(List, null, notes.map((n) => h(Row, {
+        key: n.id, title: n.name, body: n.summary,
+        trailing: [
+          h(Button, { key: 'restore', onClick: () => onAct({ action: 'restore', id: n.id }) }, 'Restore'),
+          h(Button, { key: 'purge', danger: true, onClick: () => setConfirm(n) }, 'Delete'),
+        ],
+      }))),
+      confirm && h(Confirm, {
+        title: 'Delete this note?', action: 'Delete', onClose: () => setConfirm(null), onConfirm: () => onAct({ action: 'purge', id: confirm.id }),
+      }, `${confirm.name} will be deleted for good.`));
   }
 
   function MemoryPage() {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
+    const [notify, toast] = useToast();
+    const draftOf = useDrafts();
     const [tab, setTab] = useState('Graph');
     const [selected, setSelected] = useState(null);
     const [query, setQuery] = useState('');
@@ -609,16 +1076,17 @@ function installMemoryPage(ctx, React) {
         setError('');
       } catch (failure) {
         setError(failure.message);
+        notify(failure.message, true);
       }
-    }, [call]);
+    }, [call, notify]);
     const onAct = useCallback(async (body) => {
       try {
         const { message } = await call(body);
-        setNotice(message ?? '');
+        notify(message);
         await load();
         return true;
       } catch (failure) {
-        setNotice(failure.message);
+        notify(failure.message, true);
         return false;
       }
     }, [call, load]);
@@ -641,47 +1109,47 @@ function installMemoryPage(ctx, React) {
           const { ids } = await call({ action: 'search', query });
           if (current) setFound(new Set(ids));
         } catch (failure) {
-          setNotice(failure.message);
+          notify(failure.message, true);
         }
       }, 200);
       return () => { current = false; clearTimeout(timer); };
-    }, [query, data, call]);
+    }, [query, data, call, notify]);
 
     const note = data?.notes.find((n) => n.id === selected);
-    const center = (message) => h('div', { style: { margin: 'auto', color: muted, padding: 24, textAlign: 'center' } }, message);
 
     let body;
-    if (error) body = center(error);
-    else if (!data) body = center('Loading…');
+    if (error && !data) body = h(Empty, null, error);
+    else if (!data) body = h(Empty, null, 'Loading…');
     else if (tab === 'Activity') body = h(Activity, { entries: data.activity });
     else if (tab === 'Scores') body = h(Scores, { entries: data.scores });
     else if (tab === 'Habits') body = h(Habits, { habits: data.habits, onAct });
     else if (tab === 'Archive') body = h(Archive, { notes: data.archived, onAct });
-    else if (!data.notes.length) body = center('No memories yet. They appear here as the librarian saves them.');
-    else {
-      body = h('div', { style: { display: 'flex', flex: 1, minHeight: 0 } },
-        h(Graph, { data, found, selected, onSelect: setSelected }),
-        note && h(Note, { key: note.id, note, data, onSelect: setSelected, onAct }));
+    else if (!data.notes.length) body = h(Empty, null, 'No memories yet. They appear here as the librarian saves them.');
+    else body = h('div', { className: 'dsos-bleed' }, h(Graph, { data, found, selected, onSelect: setSelected }));
+
+    let meta;
+    if (data && tab === 'Graph') {
+      meta = [
+        h('span', { key: 'count' }, `${data.notes.length} notes, ${data.links.length} links${found ? `, ${found.size} matching` : ''}`),
+        ...['Projects', 'Preferences', 'Knowledge', 'Daily'].map((folder) => h('span', { key: folder, style: { display: 'flex', alignItems: 'center', gap: 6 } },
+          h('span', { style: { width: 8, height: 8, borderRadius: '50%', cornerShape: 'round', color: text, background: COLORS[folder] } }), folder)),
+      ];
+    } else if (data?.scores.length && tab === 'Scores') {
+      const average = data.scores.reduce((sum, t) => sum + t.score, 0) / data.scores.length;
+      meta = `Average ${average.toFixed(1)} of 5 over ${data.scores.length} task${data.scores.length === 1 ? '' : 's'}`;
     }
 
-    return h('div', { style: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minWidth: 0, color: text, background: 'var(--dsw-alias-bg-base)' } },
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '44px 20px 12px', borderBottom: line, flexWrap: 'wrap' } },
-        h('h2', { style: { margin: '0 6px 0 0', fontSize: 24 } }, 'Memory'),
-        ['Graph', 'Activity', 'Scores', 'Habits', 'Archive'].map((name) => button(name, () => setTab(name), { on: tab === name })),
-        tab === 'Graph' && h('input', {
-          type: 'search', value: query, placeholder: 'Search notes', 'aria-label': 'Search notes',
-          onChange: (e) => setQuery(e.target.value), style: { ...field, width: 200, padding: '4px 12px', borderRadius: 999 },
-        }),
-        h('span', { style: { marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' } },
-          button(data?.busy ? 'Working…' : 'Tidy', () => onAct({ action: 'tidy' }), { key: 'tidy', disabled: !data || data.busy || data.notes.length < 2 }),
-          button('Refresh', load)),
-        h(ModelPicker, { role: 'librarian', label: 'Librarian and judge model', onNotice: setNotice }),
-        h('div', { style: { width: '100%', display: 'flex', gap: 16, fontSize: 12, color: muted, flexWrap: 'wrap' } },
-          data && h('span', null, `${data.notes.length} notes, ${data.links.length} links${found ? `, ${found.size} matching` : ''}`),
-          ['Projects', 'Preferences', 'Knowledge', 'Daily'].map((folder) => h('span', { key: folder, style: { display: 'flex', alignItems: 'center', gap: 5 } },
-            h('span', { style: { width: 8, height: 8, borderRadius: 4, color: text, background: COLORS[folder] } }), folder)),
-          notice && h('span', { role: 'status', style: { color: text, overflowWrap: 'anywhere' } }, notice))),
-      body);
+    return h(React.Fragment, null, h(Page, {
+      title: 'Memory', tabs: ['Graph', 'Activity', 'Scores', 'Habits', 'Archive'], tab, onTab: setTab, meta,
+      actions: [
+        h(Button, { key: 'tidy', disabled: !data || data.busy || data.notes.length < 2, onClick: () => onAct({ action: 'tidy' }) }, data?.busy ? 'Working…' : 'Tidy'),
+        h(Button, { key: 'refresh', icon: 'refresh', onClick: load }, 'Refresh'),
+      ],
+      picker: h(ModelPicker, { role: 'librarian', label: 'Librarian and judge model', notify }),
+      search: tab === 'Graph' && h(Search, { label: 'Search notes', value: query, onChange: setQuery }),
+      detail: tab === 'Graph' && note && h(Note, { key: note.id, note, data, ...draftOf(note.id), onSelect: setSelected, onAct }),
+      onClose: () => setSelected(null),
+    }, body), toast);
   }
 
   function MemoryIcon({ size }) {
@@ -697,74 +1165,52 @@ function installMemoryPage(ctx, React) {
 }
 
     // Browser half of skills: the sidebar entry and the Skills page. build.mjs inlines this into client.js.
-function installSkillsPage(ctx, React) {
+function installSkillsPage(ctx, React, ui) {
   const h = React.createElement;
   const { useCallback, useEffect, useState } = React;
   const ID = 'dsh-os-skills';
-  const ModelPicker = createModelPicker(React);
+  const { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Row, Search, Tag, useDrafts, useToast } = ui;
   const API = 'api/dsh-os/skills';
   const RED = '#D71921';
-  const text = 'var(--dsw-alias-label-primary)';
-  const muted = 'var(--dsw-alias-label-secondary)';
-  const line = '1px solid var(--dsw-alias-border-l2)';
-  const field = { width: '100%', boxSizing: 'border-box', background: 'transparent', color: text, border: line, borderRadius: 8, padding: '8px 10px', font: 'inherit' };
 
   const when = (at) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  const button = (label, onClick, { on, danger, key } = {}) => h('button', {
-    key: key ?? label, type: 'button', onClick, 'aria-pressed': on,
-    style: {
-      background: on ? text : 'transparent', color: on ? 'var(--dsw-alias-bg-base)' : danger ? RED : text, border: line, borderRadius: 999,
-      padding: '4px 14px', cursor: 'pointer', font: 'inherit', fontSize: 13,
-    },
-  }, label);
-  const empty = (message) => h('div', { style: { color: muted, padding: '24px 0' } }, message);
 
-  /** One row of a list: its name and description, opening to show more. */
-  function Row({ name, meta, description, open, onToggle, children }) {
-    return h('div', { style: { borderBottom: line, padding: '12px 0' } },
-      h('button', {
-        type: 'button', onClick: onToggle, 'aria-expanded': open,
-        style: { display: 'block', width: '100%', textAlign: 'left', background: 'transparent', border: 0, padding: 0, color: text, font: 'inherit', cursor: 'pointer' },
-      },
-      h('div', { style: { display: 'flex', gap: 10, alignItems: 'baseline', flexWrap: 'wrap' } },
-        h('span', { style: { fontWeight: 600, overflowWrap: 'anywhere' } }, name), h('span', { style: { color: muted, fontSize: 12 } }, meta)),
-      h('div', { style: { color: muted, fontSize: 13, marginTop: 2 } }, description)),
-      open && children);
-  }
-
-  const guide = (body) => h('div', {
-    style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', marginTop: 12, lineHeight: 1.6, background: 'var(--dsw-alias-bg-layer-1)', border: line, borderRadius: 8, padding: 14 },
-  }, body);
-
-  function Learned({ skill, open, onToggle, onAct }) {
-    const [draft, setDraft] = useState(null);
+  function Learned({ skill, draft, setDraft, onClose, onAct }) {
     const [confirm, setConfirm] = useState(false);
-    const archived = skill.state === 'archived';
-    const meta = [`used ${skill.uses} time${skill.uses === 1 ? '' : 's'}`, `updated ${skill.updated}`, skill.workspace && `only in ${skill.workspace}`].filter(Boolean).join(' · ');
     const act = (action) => onAct({ action, name: skill.name });
-    const input = (key, label, rows) => h('label', { style: { display: 'block', marginTop: 12, fontSize: 12, color: muted } }, label,
-      h(rows ? 'textarea' : 'input', { value: draft[key], rows, onChange: (e) => setDraft({ ...draft, [key]: e.target.value }), style: { ...field, marginTop: 4, resize: rows ? 'vertical' : undefined } }));
-    return h(Row, { name: skill.name, meta, description: skill.description, open, onToggle },
-      draft ? h('div', null,
-        input('description', 'When to use it'), input('body', 'Guide', 16),
-        h('div', { style: { display: 'flex', gap: 8, marginTop: 12 } },
-          button('Save', async () => { if (await onAct({ action: 'save', name: skill.name, ...draft })) setDraft(null); }),
-          button('Cancel', () => setDraft(null))))
-        : h('div', null, guide(skill.body),
-          h('div', { style: { display: 'flex', gap: 8, marginTop: 12 } },
-            archived ? [
-              button('Restore', () => act('restore')),
-              button(confirm ? 'Click again to delete' : 'Delete for good', () => (confirm ? act('purge') : setConfirm(true)), { danger: true, key: 'purge' }),
-            ] : [
-              button('Edit', () => setDraft({ description: skill.description, body: skill.body })),
-              button('Archive', () => act('archive'), { danger: true }),
-            ])));
+    const field = (key, label, multiline) => h(Field, { label, multiline, value: draft[key], onChange: (value) => setDraft({ ...draft, [key]: value }) });
+    let footer;
+    if (draft) {
+      footer = [
+        h(Button, { key: 'cancel', variant: 'ghost', onClick: () => setDraft(null) }, 'Cancel'),
+        h(Button, { key: 'save', variant: 'primary', onClick: async () => { if (await onAct({ action: 'save', name: skill.name, ...draft })) setDraft(null); } }, 'Save'),
+      ];
+    } else if (skill.state === 'archived') {
+      footer = [
+        h(Button, { key: 'purge', danger: true, onClick: () => setConfirm(true) }, 'Delete'),
+        h(Button, { key: 'restore', onClick: () => act('restore') }, 'Restore'),
+      ];
+    } else {
+      footer = [
+        h(Button, { key: 'archive', danger: true, onClick: () => act('archive') }, 'Archive'),
+        h(Button, { key: 'edit', onClick: () => setDraft({ description: skill.description, body: skill.body }) }, 'Edit'),
+      ];
+    }
+    return h(Detail, { title: skill.name, editing: !!draft, footer, onClose },
+      h('div', { className: 'dsos-detail-meta' }, usage(skill)),
+      draft ? h(React.Fragment, null, field('description', 'When to use it'), field('body', 'Guide', true))
+        : h(React.Fragment, null, h('p', null, skill.description), h('div', { className: 'dsos-prose' }, skill.body)),
+      confirm && h(Confirm, { title: 'Delete this skill?', action: 'Delete', onClose: () => setConfirm(false), onConfirm: () => act('purge') },
+        `${skill.name} will be deleted for good.`));
   }
+
+  const usage = (skill) => [`Used ${skill.uses} time${skill.uses === 1 ? '' : 's'}`, `updated ${skill.updated}`, skill.workspace && `only in ${skill.workspace}`].filter(Boolean).join(' · ');
 
   function SkillsPage() {
     const [data, setData] = useState(null);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
+    const [notify, toast] = useToast();
+    const draftOf = useDrafts();
     const [tab, setTab] = useState('Learned');
     const [open, setOpen] = useState(null);
     const [query, setQuery] = useState('');
@@ -781,19 +1227,19 @@ function installSkillsPage(ctx, React) {
       return result;
     }, []);
     const load = useCallback(async () => {
-      try { setData(await call()); setError(''); } catch (failure) { setError(failure.message); }
-    }, [call]);
+      try { setData(await call()); setError(''); } catch (failure) { setError(failure.message); notify(failure.message, true); }
+    }, [call, notify]);
     const onAct = useCallback(async (body) => {
       try {
         const { message } = await call(body);
-        setNotice(message ?? '');
+        notify(message);
         await load();
         return true;
       } catch (failure) {
-        setNotice(failure.message);
+        notify(failure.message, true);
         return false;
       }
-    }, [call, load]);
+    }, [call, load, notify]);
 
     useEffect(() => {
       load();
@@ -806,58 +1252,62 @@ function installSkillsPage(ctx, React) {
       return () => clearTimeout(timer);
     }, [data, load]);
 
-    const toggle = (key) => setOpen((old) => (old === key ? null : key));
     const readOther = async (name) => {
-      toggle(`other:${name}`);
-      if (bodies[name] !== undefined) return;
+      setOpen(name);
+      if (bodies[name]) return;
       try {
         const { body } = await call({ action: 'read', name });
         setBodies((old) => ({ ...old, [name]: body }));
       } catch (failure) {
-        setNotice(failure.message);
+        setBodies((old) => ({ ...old, [name]: '' }));
+        notify(failure.message, true);
       }
     };
     const matches = (s) => `${s.name} ${s.description}`.toLowerCase().includes(query.trim().toLowerCase());
+    const close = () => setOpen(null);
 
     let body;
-    if (error) body = empty(error);
-    else if (!data) body = empty('Loading…');
+    let detail;
+    if (error && !data) body = h(Empty, null, error);
+    else if (!data) body = h(Empty, null, 'Loading…');
     else if (tab === 'Activity') {
-      body = data.activity.length ? data.activity.map((a, i) => h('div', { key: i, style: { borderBottom: line, padding: '10px 0', overflowWrap: 'anywhere' } },
-        h('div', { style: { fontSize: 12, color: muted } }, [when(a.at), a.model].filter(Boolean).join(' · ')),
-        h('div', { style: a.error ? { color: RED } : undefined }, a.error ? `Failed: ${a.error}`
-          : [a.saved?.length ? `Saved ${a.saved.join(', ')}.` : 'Saved nothing.', a.why, ...a.skipped ?? []].filter(Boolean).join(' '))))
-        : empty('The skill builder has not run yet.');
+      body = data.activity.length ? h(List, null, data.activity.map((a, i) => h(Row, {
+        key: i, title: a.error || !a.saved?.length ? 'Saved nothing' : `Saved ${a.saved.join(', ')}`,
+        tag: a.error && h(Tag, { tone: 'danger' }, 'Failed'),
+        body: a.error || [a.why, ...a.skipped ?? []].filter(Boolean).join(' '), meta: [when(a.at), a.model].filter(Boolean).join(' · '),
+      }))) : h(Empty, null, 'The skill builder has not run yet.');
     } else if (tab === 'Others') {
       const shown = data.others.filter(matches);
-      body = shown.length ? shown.map((s) => h(Row, {
-        key: s.name, name: s.name, meta: s.source, description: s.description, open: open === `other:${s.name}`, onToggle: () => readOther(s.name),
-      }, guide(bodies[s.name] === undefined ? 'Loading…' : bodies[s.name] || 'This skill could not be read.')))
-        : empty(data.others.length ? 'No skill matches.' : 'No other skills are visible. Open a chat first, then press Refresh.');
+      const skill = data.others.find((s) => s.name === open);
+      body = shown.length ? h(List, null, shown.map((s) => h(Row, {
+        key: s.name, title: s.name, tag: h(Tag, null, s.source), body: s.description, open: open === s.name, onClick: () => readOther(s.name),
+      }))) : h(Empty, null, data.others.length ? 'No skill matches.' : 'No other skills are visible. Open a chat first, then press Refresh.');
+      detail = skill && h(Detail, { key: skill.name, title: skill.name, onClose: close },
+        h('div', { className: 'dsos-detail-meta' }, `${skill.source} · read only`),
+        h('div', { className: 'dsos-prose' }, bodies[open] === undefined ? 'Loading…' : bodies[open] || 'This skill could not be read.'));
     } else {
-      const shown = data.learned.filter((s) => s.state === (tab === 'Archive' ? 'archived' : 'on')).filter(matches);
-      body = shown.length ? shown.map((s) => h(Learned, { key: s.name, skill: s, open: open === s.name, onToggle: () => toggle(s.name), onAct }))
-        : empty(query ? 'No skill matches.' : tab === 'Archive' ? 'Nothing is archived.'
-          : 'No learned skills yet. They appear after repeatable work in a chat, or when you ask for one.');
+      const listed = data.learned.filter((s) => s.state === (tab === 'Archive' ? 'archived' : 'on'));
+      const shown = listed.filter(matches);
+      const skill = listed.find((s) => s.name === open);
+      body = shown.length ? h(List, null, shown.map((s) => h(Row, {
+        key: s.name, title: s.name, body: s.description, meta: usage(s), open: open === s.name, onClick: () => setOpen(s.name),
+      }))) : h(Empty, null, query ? 'No skill matches.' : tab === 'Archive' ? 'Nothing is archived.'
+        : 'No learned skills yet. They appear after repeatable work in a chat, or when you ask for one.');
+      detail = skill && h(Learned, { key: skill.name, skill, ...draftOf(skill.name), onClose: close, onAct });
     }
 
     const count = (state) => data?.learned.filter((s) => s.state === state).length ?? 0;
-    return h('div', { style: { display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minWidth: 0, color: text, background: 'var(--dsw-alias-bg-base)' } },
-      h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, padding: '44px 20px 12px', borderBottom: line, flexWrap: 'wrap' } },
-        h('h2', { style: { margin: '0 6px 0 0', fontSize: 24 } }, 'Skills'),
-        ['Learned', 'Others', 'Activity', 'Archive'].map((name) => button(name, () => { setTab(name); setOpen(null); }, { on: tab === name })),
-        tab !== 'Activity' && h('input', {
-          type: 'search', value: query, placeholder: 'Search skills', 'aria-label': 'Search skills',
-          onChange: (e) => setQuery(e.target.value), style: { ...field, width: 200, padding: '4px 12px', borderRadius: 999 },
-        }),
-        h('span', { style: { marginLeft: 'auto' } }, button('Refresh', load)),
-        h(ModelPicker, { role: 'builder', label: 'Builder model', onNotice: setNotice }),
-        h('div', { style: { width: '100%', display: 'flex', gap: 16, fontSize: 12, color: muted, flexWrap: 'wrap' } },
-          data && h('span', null, `${count('on')} learned, ${data.others.length} others`),
-          tab === 'Others' && h('span', null, 'Read only: dsh-os never changes these.'),
-          data?.busy && h('span', null, 'Working…'),
-          notice && h('span', { role: 'status', style: { color: text, overflowWrap: 'anywhere' } }, notice))),
-      h('div', { style: { flex: 1, overflow: 'auto', padding: '4px 20px 24px' } }, body));
+    return h(React.Fragment, null, h(Page, {
+      title: 'Skills', tabs: ['Learned', 'Others', 'Activity', 'Archive'], tab, onTab: (name) => { setTab(name); close(); }, detail, onClose: close,
+      actions: h(Button, { icon: 'refresh', onClick: load }, 'Refresh'),
+      picker: h(ModelPicker, { role: 'builder', label: 'Builder model', notify }),
+      search: tab !== 'Activity' && h(Search, { label: 'Search skills', value: query, onChange: setQuery }),
+      meta: data && [
+        h('span', { key: 'count' }, `${count('on')} learned, ${data.others.length} others`),
+        tab === 'Others' && h('span', { key: 'read-only' }, 'Read only: dsh-os never changes these.'),
+        data.busy && h('span', { key: 'busy' }, 'Working…'),
+      ],
+    }, body), toast);
   }
 
   function SkillsIcon({ size }) {
@@ -874,11 +1324,13 @@ function installSkillsPage(ctx, React) {
 
     // Renders ```mermaid fences in the chat. build.mjs inlines this into client.js.
 // `load` resolves the Mermaid library from the lazy chunk client.mermaid.js.
-function installMermaid(ctx, React, load) {
+function installMermaid(ctx, React, ui, load) {
   const h = React.createElement;
   const { useEffect, useRef, useState } = React;
+  const { Button } = ui;
   const RED = '#D71921';
-  const line = '1px solid var(--dsw-alias-border-l2)';
+  const MIN = 0.25;
+  const MAX = 8;
 
   const themeFor = (dark) => ({
     darkMode: dark,
@@ -915,15 +1367,7 @@ function installMermaid(ctx, React, load) {
     return result;
   };
 
-  const button = (label, onClick) => h('button', {
-    type: 'button', onClick,
-    style: {
-      background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-secondary)', border: line,
-      borderRadius: 999, padding: '2px 10px', cursor: 'pointer', font: 'inherit', fontSize: 12,
-    },
-  }, label);
-
-  /** Full-screen view in the browser's top layer: drag to pan, scroll to zoom, Escape to close. */
+  /** Full-screen view in the browser's top layer: drag to pan, scroll to zoom, Escape or a click outside to close. */
   function Viewer({ svg, onClose }) {
     const dialog = useRef(null);
     const stage = useRef(null);
@@ -946,7 +1390,7 @@ function installMermaid(ctx, React, load) {
         const px = event.clientX - rect.left - rect.width / 2;
         const py = event.clientY - rect.top - rect.height / 2;
         setView((v) => {
-          const k = Math.min(8, Math.max(0.2, v.k * Math.exp(-event.deltaY * 0.0015)));
+          const k = Math.min(MAX, Math.max(MIN, v.k * Math.exp(-event.deltaY * 0.0015)));
           return { k, x: px - ((px - v.x) / v.k) * k, y: py - ((py - v.y) / v.k) * k };
         });
       };
@@ -954,18 +1398,20 @@ function installMermaid(ctx, React, load) {
       return () => node.removeEventListener('wheel', wheel);
     }, []);
 
-    return h('dialog', {
-      ref: dialog, onClose,
-      style: {
-        width: '94vw', height: '90vh', maxWidth: '94vw', maxHeight: '90vh', padding: 0, border: line, borderRadius: 16,
-        background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', overflow: 'hidden',
-      },
-    },
-    h('div', { style: { position: 'absolute', top: 12, right: 12, zIndex: 1, display: 'flex', gap: 8 } },
-      button('Reset', () => setView({ x: 0, y: 0, k: 1 })),
-      button('Close', () => dialog.current.close())),
+    // Steps to the next quarter, around the middle of the view.
+    const step = (by) => setView((v) => {
+      const k = Math.min(MAX, Math.max(MIN, ((by > 0 ? Math.floor(v.k * 4) : Math.ceil(v.k * 4)) + by) / 4));
+      return { k, x: v.x / v.k * k, y: v.y / v.k * k };
+    });
+
+    return h('dialog', { ref: dialog, className: 'dsos-viewer', 'aria-label': 'Diagram', closedby: 'any', onClose },
+    h(Button, { icon: 'close', label: 'Close', onClick: () => dialog.current.close() }),
+    h('div', { className: 'dsos-zoom', role: 'toolbar', 'aria-label': 'Zoom' },
+      h(Button, { icon: 'minus', label: 'Zoom out', disabled: view.k <= MIN, onClick: () => step(-1) }),
+      h(Button, { variant: 'ghost', title: 'Reset view', 'aria-label': `Reset view, now ${Math.round(view.k * 100)}%`, onClick: () => setView({ x: 0, y: 0, k: 1 }) }, `${Math.round(view.k * 100)}%`),
+      h(Button, { icon: 'plus', label: 'Zoom in', disabled: view.k >= MAX, onClick: () => step(1) })),
     h('div', {
-      ref: stage,
+      ref: stage, className: 'dsos-viewer-stage',
       onPointerDown: (e) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY }; },
       onPointerMove: (e) => {
         const from = drag.current;
@@ -976,7 +1422,6 @@ function installMermaid(ctx, React, load) {
       },
       onPointerUp: () => { drag.current = null; },
       onPointerCancel: () => { drag.current = null; },
-      style: { width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'grab', touchAction: 'none', userSelect: 'none' },
     }, h('div', {
       style: { transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})` },
       // Mermaid's strict mode sanitizes the SVG.
@@ -989,6 +1434,7 @@ function installMermaid(ctx, React, load) {
     const [result, setResult] = useState({});
     const [source, setSource] = useState(false);
     const [open, setOpen] = useState(false);
+    const [copied, setCopied] = useState(false);
 
     useEffect(() => {
       if (streaming) return undefined;
@@ -1003,17 +1449,22 @@ function installMermaid(ctx, React, load) {
     if (streaming || (!result.svg && !result.error)) return children;
     if (result.error) {
       return h('div', null, children,
-        h('div', { role: 'status', style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, `Could not draw this diagram: ${result.error}`));
+        h('div', { role: 'status', className: 'dsos-note' }, `Could not draw this diagram: ${result.error}`));
     }
-    return h('div', { style: { margin: '8px 0' } },
-      h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 6 } },
-        button(source ? 'Diagram' : 'Source', () => setSource(!source)),
-        !source && button('Expand', () => setOpen(true))),
-      source ? children : h('div', {
-        onClick: () => setOpen(true),
-        title: 'Expand diagram',
-        style: { border: line, borderRadius: 16, padding: 16, background: 'var(--dsw-alias-bg-layer-1)', overflow: 'auto', textAlign: 'center', cursor: 'zoom-in' },
-        dangerouslySetInnerHTML: { __html: result.svg },
+    const copy = async () => {
+      try {
+        await navigator.clipboard.writeText(code);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1000);
+      } catch { /* Clipboard access was refused; the icon stays as it was. */ }
+    };
+    return h('div', { className: 'dsos-card' },
+      h('div', { className: 'dsos-card-header' }, 'mermaid', h('div', { className: 'dsos-card-actions' },
+        h(Button, { icon: source ? 'eye' : 'code', label: source ? 'Show diagram' : 'Show source', onClick: () => setSource(!source) }),
+        h(Button, { icon: copied ? 'check' : 'copy', label: copied ? 'Copied' : 'Copy source', onClick: copy }),
+        h(Button, { icon: 'fullscreen', label: 'Expand', onClick: () => setOpen(true) }))),
+      source ? h('pre', null, h('code', null, code)) : h('div', {
+        className: 'dsos-card-picture', title: 'Expand diagram', onClick: () => setOpen(true), dangerouslySetInnerHTML: { __html: result.svg },
       }),
       open && h(Viewer, { svg: result.svg, onClose: () => setOpen(false) }));
   }
@@ -1027,18 +1478,21 @@ function installMermaid(ctx, React, load) {
     return {
       inject: ['theme', 'slots'],
       apply(ctx) {
-        installMemoryPage(ctx, require('react'));
-        installSkillsPage(ctx, require('react'));
-        installMermaid(ctx, require('react'), () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
+        const ui = createUi(require('react'), require('react-dom').createPortal);
+        installMemoryPage(ctx, require('react'), ui);
+        installSkillsPage(ctx, require('react'), ui);
+        installMermaid(ctx, require('react'), ui, () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
         ctx.effect(installSizing);
         ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));
-        ctx.effect(() => {
-          const style = document.createElement('style');
-          style.dataset.plugin = '@local/dsh-os';
-          style.textContent = CSS;
-          document.head.appendChild(style);
-          return () => style.remove();
-        });
+        for (const [name, css] of [['@local/dsh-os', CSS], ['@local/dsh-os/ui', UI_CSS]]) {
+          ctx.effect(() => {
+            const style = document.createElement('style');
+            style.dataset.plugin = name;
+            style.textContent = css;
+            document.head.appendChild(style);
+            return () => style.remove();
+          });
+        }
         // Lower priority wins the single seat over the shipped name.
         ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({
           name: 'sidebar.brand.name', priority: -10,

@@ -27,7 +27,8 @@
     "src/skills",
     "README.md",
     "client.mermaid.js",
-    "vendor/LICENSE-mermaid"
+    "vendor/LICENSE-mermaid",
+    "vendor/LICENSE-dsh"
   ],
   "dsh": {
     "bundle": {
