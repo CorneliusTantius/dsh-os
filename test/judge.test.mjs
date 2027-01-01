@@ -26,7 +26,7 @@ const ctx = {
   logger: { warn: () => {} },
   get: () => undefined,
   tools: { register: () => {} },
-  systemPrompt: { section: (s) => { section = s; } },
+  systemPrompt: { context() {}, section: (s) => { section = s; } },
   on: (name, fn) => { on[name] = fn; },
   effect: (fn) => disposers.push(fn()),
   inject: ([name], fn) => {

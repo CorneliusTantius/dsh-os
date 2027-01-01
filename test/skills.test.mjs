@@ -38,7 +38,7 @@ const ctx = {
   logger: { warn: () => {} },
   get: () => undefined,
   tools: { register: (t) => { tools[t.name] = t; } },
-  systemPrompt: { section: () => {} },
+  systemPrompt: { context() {}, section: () => {} },
   on: (name, fn) => { on[name] = fn; },
   effect: (fn) => disposers.push(fn()),
   inject: ([name], fn) => {

@@ -25,6 +25,7 @@
     "src/memory",
     "src/judge",
     "src/skills",
+    "src/style",
     "README.md",
     "client.mermaid.js",
     "vendor/LICENSE-mermaid",

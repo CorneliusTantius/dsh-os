@@ -37,7 +37,7 @@ const say = (type, text) => events.push(type === 'user'
 const ctx = {
   logger: { warn: () => {} },
   tools: { register: (t) => { tools[t.name] = t; } },
-  systemPrompt: { section: (s) => { section = s; } },
+  systemPrompt: { context() {}, section: (s) => { section = s; } },
   on: (name, fn) => { on[name] = fn; },
   effect: (fn) => disposers.push(fn()),
   inject: (names, fn) => {

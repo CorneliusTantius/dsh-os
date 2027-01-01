@@ -77,6 +77,10 @@ Guides for kinds of work, learned from your chats. Each is a `SKILL.md` in `~/.d
 - A skill written for one project is offered only in that folder.
 - **Skills** in the left sidebar lists learned and other skills, the builder's activity, and the archive.
 
+## Short replies
+
+Every chat, with any preset, is told to answer in at most 300 words and to prefer lists, tables and Mermaid diagrams. Subagents are left out, since they report to another agent. Edit the wording in `src/style/index.js`.
+
 ## Mermaid
 
 ```` ```mermaid ```` blocks in the chat are drawn as diagrams. The buttons at the top show the source, copy it, or expand the diagram into a view you can zoom and drag. The bundled library is [Mermaid](https://github.com/mermaid-js/mermaid) (MIT).
