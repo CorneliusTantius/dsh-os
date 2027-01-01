@@ -133,6 +133,12 @@ body[data-ds-dark-theme] { --nothing-dot: rgba(255, 255, 255, 0.11); }
   background-image: radial-gradient(circle, var(--nothing-dot) 1px, transparent 1.5px);
   background-size: 18px 18px;
 }
+/* Wider chat and input box: DSH stops at 64% or 880px. The 400px left over let its session panel dock
+   beside the chat. A width set by dragging the chat's edge still wins. The home screen keeps its own. */
+[data-phase='active'] [data-conversation-content]:not([data-conversation-variant='embedded']) {
+  --dsh-chat-content-width-resolved: var(--dsh-chat-user-width,
+    clamp(680px, max(var(--dsh-conversation-column-width) * 0.64, var(--dsh-conversation-column-width) - 400px), 1400px));
+}
 h1, h2, h3, .nothing-headline {
   font-family: 'Nothing Dot', var(--dsw-font-family) !important;
   font-weight: 900 !important;
@@ -309,7 +315,7 @@ h1, h2, h3, .nothing-headline {
         installMermaid(ctx, require('react'), ui, () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
         // Values our controls use without a fallback, besides the ones the theme overrides.
         const used = [...(UI_CSS + CARD_CSS).matchAll(/var\((--dsw?-[\w-]+)\)/g)].map((m) => m[1]);
-        const ThemeCheck = createThemeCheck(require('react'), ui, new Set([...Object.keys(TOKENS), ...used]));
+        const ThemeCheck = createThemeCheck(require('react'), ui, new Set([...Object.keys(TOKENS), ...used, '--dsh-chat-content-width-resolved']));
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-os-theme-check' }, ThemeCheck));
         ctx.effect(installSizing);
         ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));

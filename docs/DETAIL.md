@@ -8,6 +8,7 @@ A theme inspired by Nothing OS. It is unofficial and not affiliated with Nothing
 - The DeepSeek whale in dots with a red tail on the home screen, and a dot grid behind conversations.
 - Rounder corners.
 - Sidebar with the dotted whale and a dot-matrix wordmark in place of the logo, and no New session button.
+- The chat and its input box use most of a wide window. Drag the chat's edge to set your own width.
 - Interface and chat text 2px larger, padding and margins 1px larger.
 
 Switch light, dark or system in **Settings** as usual. Disable the plugin to restore the stock look.
@@ -92,6 +93,8 @@ Agents can answer with interactive cards: a ```` ```ui ```` block of JSON is dra
 - A card builds up while the reply is written, and its texts, numbers and charts can follow what you type.
 - A click sends a normal chat message. The line at the bottom of a card shows what will be sent, and nothing is sent without a click or Enter in a field. Red buttons ask first.
 - What you typed stays after a restart. A card locks once answered; **Answer again** opens it. When the agent sends a newer version, the old one says **Updated below**.
+- **Show me**, under a longer reply that has no card, asks the agent to draw that reply as one. It sends a normal message, so it uses the chat's model.
+- The bookmark on a card keeps it, with what you filled in, on the **Bookmarks** page in the left sidebar. Saved cards stay usable there, except buttons that send to a chat. Each is a file in `~/.dsh/dsh-os/cards/`.
 - Cards are drawn from a fixed set of parts. They cannot hold HTML or scripts, load pictures or open anything but web links, and a click never skips DSH's own permission questions.
 - The instructions for agents are in `src/cards/index.js`. They make cards the default for any answer longer than about two sentences, and add about 1,300 tokens to each chat.
 

@@ -133,6 +133,12 @@ body[data-ds-dark-theme] { --nothing-dot: rgba(255, 255, 255, 0.11); }
   background-image: radial-gradient(circle, var(--nothing-dot) 1px, transparent 1.5px);
   background-size: 18px 18px;
 }
+/* Wider chat and input box: DSH stops at 64% or 880px. The 400px left over let its session panel dock
+   beside the chat. A width set by dragging the chat's edge still wins. The home screen keeps its own. */
+[data-phase='active'] [data-conversation-content]:not([data-conversation-variant='embedded']) {
+  --dsh-chat-content-width-resolved: var(--dsh-chat-user-width,
+    clamp(680px, max(var(--dsh-conversation-column-width) * 0.64, var(--dsh-conversation-column-width) - 400px), 1400px));
+}
 h1, h2, h3, .nothing-headline {
   font-family: 'Nothing Dot', var(--dsw-font-family) !important;
   font-weight: 900 !important;
@@ -565,6 +571,9 @@ function createUi(React, createPortal) {
     check: ['0 0 16 16', 'M2.25 8.5L5.49732 11.7473C5.90519 12.1552 6.57263 12.1344 6.95426 11.7018L13.75 4'],
     refresh: ['0 0 16 16', 'M14.5001 8C14.5 9.28552 14.1188 10.5422 13.4045 11.611C12.6903 12.6799 11.6752 13.5129 10.4875 14.0049C9.29982 14.4968 7.99295 14.6255 6.73212 14.3747C5.4713 14.124 4.31314 13.505 3.4041 12.596C2.49514 11.687 1.87614 10.5288 1.62537 9.26798C1.37459 8.00716 1.50331 6.70028 1.99525 5.51261C2.48719 4.32494 3.32025 3.30981 4.3891 2.59557C5.45795 1.88134 6.71458 1.50008 8.0001 1.5C9.9001 1.5 11.7001 2.3 13.0001 3.6L14.5001 5.1', 'M14.4999 1.5V5.1H10.8999'],
     trash: ['0 0 16 16', 'M1.28149 3.88831H14.7187', 'M5.41602 3.88833V2.47962C5.41602 2.29282 5.52492 2.11366 5.71876 1.98157C5.9126 1.84948 6.17551 1.77527 6.44964 1.77527H9.55053C9.82466 1.77527 10.0876 1.84948 10.2814 1.98157C10.4753 2.11366 10.5842 2.29282 10.5842 2.47962V3.88833', 'M2.57349 3.88831L3.19366 13.2943C3.21937 13.5502 3.33952 13.7872 3.53065 13.9593C3.72178 14.1313 3.97016 14.2259 4.22729 14.2246H11.7728C12.0299 14.2259 12.2783 14.1313 12.4694 13.9593C12.6605 13.7872 12.7807 13.5502 12.8064 13.2943L13.4266 3.88831', 'M6.44946 6.98926V11.1238', 'M9.55054 6.98926V11.1238'],
+    bookmark: ['0 0 16 16', 'M3.5 1.75H12.5V14.25L8 10.75L3.5 14.25Z'],
+    bookmarked: ['0 0 16 16', { fill: 'M3 1.25H13V15.25L8 11.4L3 15.25Z' }],
+    show: ['0 0 16 16', 'M1.5 2.5H14.5V13.5H1.5Z', 'M5 10.5V8', 'M8 10.5V5.5', 'M11 10.5V7'],
     warning: ['0 0 16 16', 'M8 14.5C11.5899 14.5 14.5 11.5899 14.5 8C14.5 4.41015 11.5899 1.5 8 1.5C4.41015 1.5 1.5 4.41015 1.5 8C1.5 11.5899 4.41015 14.5 8 14.5Z', 'M8 4.29199V9.79199', 'M8 10.708V11.708'],
     done: ['0 0 16 16', 'M8 14.5C11.5899 14.5 14.5 11.5899 14.5 8C14.5 4.41015 11.5899 1.5 8 1.5C4.41015 1.5 1.5 4.41015 1.5 8C1.5 11.5899 4.41015 14.5 8 14.5Z', 'M4.5 8L7 10.5L11.5 6'],
   };
@@ -721,8 +730,8 @@ function createUi(React, createPortal) {
     return h('section', { className: 'dsos-page', 'aria-label': title, onKeyDown: keydown },
       h('div', { className: 'dsos-scroll' }, h('div', { className: 'dsos-content' },
         h('div', { className: 'dsos-heading' }, h('h1', null, title), h('div', { className: 'dsos-actions' }, actions)),
-        h('div', { className: 'dsos-filters' },
-          h('div', { className: 'dsos-tabs', role: 'group', 'aria-label': `${title} views` }, tabs.map((name) => h('button', {
+        (tabs || picker) && h('div', { className: 'dsos-filters' },
+          tabs && h('div', { className: 'dsos-tabs', role: 'group', 'aria-label': `${title} views` }, tabs.map((name) => h('button', {
             key: name, type: 'button', className: 'dsos-tab', 'aria-pressed': tab === name, onClick: () => onTab(name),
           }, name))), picker),
         search,
@@ -1913,6 +1922,119 @@ function cardStatus(history, card, code) {
   return answer ? { answer } : {};
 }
 
+/** What a saved card holds, for the list on the Bookmarks page. */
+function aboutCard(code) {
+  try {
+    const card = readCard(parseCard(code).value, code);
+    const kinds = new Set();
+    const visit = (nodes) => {
+      for (const node of nodes) {
+        if (['diagram', 'slides', 'chart', 'table', 'steps', 'list'].includes(node.type)) kinds.add(node.type);
+        visit([...node.body ?? [], ...(node.tabs ?? []).flatMap((t) => t.body)]);
+      }
+    };
+    visit(card.body);
+    if (card.fields.some((f) => f.type !== 'table')) kinds.add('inputs');
+    return { subtitle: cardText(card.subtitle), parts: [...kinds].join(', ') };
+  } catch {
+    return { subtitle: '', parts: '' };
+  }
+}
+
+// Shorter replies gain nothing from being drawn.
+const SHOW_ME_MIN = 280;
+
+/** The replies in a chat that could be a card but are not, as message id to text, from its loaded events. */
+function plainReplies(entries) {
+  const found = new Map();
+  for (const { type, event } of entries) {
+    if (type !== 'event' || event.type !== 'assistant/message') continue;
+    const message = event.data.message;
+    const text = (message?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    const prose = text.replace(/```[\s\S]*?(```|$)/g, '').trim();
+    if (message?.id !== undefined && prose.length >= SHOW_ME_MIN && !text.match(CARD_FENCE)) found.set(message.id, text);
+  }
+  return found;
+}
+
+/** What the Show me button sends. It quotes the start of the reply, so that an older one is found too. */
+function showMeMessage(text) {
+  const start = text.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/[#*`>|_]+/g, '').replace(/\s+/g, ' ').trim();
+  const quote = start.length > 140 ? `${start.slice(0, 140).replace(/\s\S*$/, '')}…` : start;
+  return `Show me this reply as a card. Same content, nothing new:\n\n> ${quote}`;
+}
+
+// The Bookmarks page with the cards you saved. Called by installCards in client.js; build.mjs inlines both.
+function installCardsPage(ctx, React, ui, { saved, draw }) {
+  const h = React.createElement;
+  const { useEffect, useMemo, useState } = React;
+  const { Button, Confirm, Detail, Empty, List, Page, Row, Search, useToast } = ui;
+  const ID = 'dsh-os-bookmarks';
+  const when = (at) => new Date(at).toLocaleDateString([], { dateStyle: 'medium' });
+
+  function BookmarksPage() {
+    const { cards, error } = saved.use();
+    const [open, setOpen] = useState(null);
+    const [query, setQuery] = useState('');
+    const [confirm, setConfirm] = useState(false);
+    const [notify, toast] = useToast();
+    useEffect(() => {
+      saved.load();
+      window.addEventListener('focus', saved.load);
+      return () => window.removeEventListener('focus', saved.load);
+    }, []);
+
+    const listed = useMemo(() => cards?.map((c) => ({ ...c, about: aboutCard(c.code) })), [cards]);
+    const words = query.trim().toLowerCase();
+    const shown = listed?.filter((c) => `${c.title} ${c.about.subtitle} ${c.code}`.toLowerCase().includes(words));
+    const card = listed?.find((c) => c.id === open);
+    const close = () => setOpen(null);
+    const openChat = () => {
+      try {
+        ctx.get('uiWorkspace').openSession(card.session);
+      } catch {
+        notify('This chat could not be opened.', true);
+      }
+    };
+
+    let body;
+    if (!listed) body = h(Empty, null, error || 'Loading…');
+    else if (!shown.length) body = h(Empty, null, listed.length ? 'No bookmark matches.' : 'No bookmarks yet. Press the bookmark at the top of a card in a chat to keep it here.');
+    else {
+      body = h(List, null, shown.map((c) => h(Row, {
+        key: c.id, title: c.title, body: c.about.subtitle, meta: [when(c.at), c.about.parts].filter(Boolean).join(' · '),
+        open: open === c.id, onClick: () => { setConfirm(false); setOpen(c.id); },
+      })));
+    }
+    const detail = card && h(Detail, {
+      key: card.id, title: card.title, onClose: close,
+      footer: [
+        h(Button, { key: 'remove', danger: true, onClick: () => setConfirm(true) }, 'Remove'),
+        card.session && h(Button, { key: 'chat', onClick: openChat }, 'Open chat'),
+      ],
+    }, draw(card), confirm && h(Confirm, {
+      title: 'Remove this bookmark?', action: 'Remove', onClose: () => setConfirm(false),
+      onConfirm: () => saved.act({ action: 'remove', id: card.id }).then(() => { close(); notify('Removed.'); }, (failure) => notify(failure.message, true)),
+    }, 'The card stays in the chat it came from.'));
+    return h(React.Fragment, null, h(Page, {
+      title: 'Bookmarks', detail, onClose: close,
+      search: listed?.length > 0 && h(Search, { label: 'Search bookmarks', value: query, onChange: setQuery }),
+      meta: listed?.length > 0 && h('span', null, `${listed.length} saved`),
+    }, body), toast);
+  }
+
+  function BookmarksIcon({ size }) {
+    return h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'currentColor', 'aria-hidden': true },
+      [[3, 3], [8, 3], [13, 3], [3, 8], [13, 8], [3, 13], [13, 13]].map(([cx, cy]) => h('circle', { key: `${cx}-${cy}`, cx, cy, r: 1.7 })),
+      h('circle', { cx: 8, cy: 10.5, r: 1.7, fill: '#D71921' }));
+  }
+
+  ctx.slots.inject('main', () => ctx.slots.register({ name: 'main', key: ID }, BookmarksPage));
+  ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+    name: 'sidebar.panellist', id: ID, order: 22, label: () => 'Bookmarks',
+  }, BookmarksIcon));
+}
+
 // Draws ```ui fences in the chat as interactive cards. build.mjs inlines this into client.js, after spec.js.
 
 // The doubled class outweighs the chat's Markdown styles.
@@ -2063,6 +2185,10 @@ const CARD_CSS = `
 .dsos-ui-preview { display: block; margin: 12px 0 0; padding: 10px 12px; max-height: 200px; overflow: auto; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; white-space: pre-wrap; }
 .dsos-ui-building { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: #D71921; animation: dsos-ui-pulse 1s ease-in-out infinite alternate; }
 @keyframes dsos-ui-pulse { to { opacity: 0.2; } }
+.dsos-card-actions .dsos-button[aria-pressed='true'] { color: #D71921; }
+.dsos-show svg { width: 16px; height: 16px; }
+.dsos-show:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.dsos-detail-scroll > .dsos-card { margin: 0; }
 .dsos-ui-full { z-index: 900; }
 .dsos-ui-full > .dsos-card { position: relative; width: min(1100px, 100%); max-height: 100%; margin: 0; overflow: auto; box-shadow: var(--dsw-elevation-prominent); outline: none; }
 .dsos-ui-full .dsos-card-header { position: sticky; top: 0; z-index: 2; background: inherit; }
@@ -2553,11 +2679,11 @@ function installCards(ctx, React, ui, createPortal) {
   }
 
   function SendButton({ node }) {
-    const { values, send, locked, setHint } = useContext(Card);
+    const { values, send, locked, setHint, copy } = useContext(Card);
     const style = node.style === 'primary' || node.style === 'danger' ? node.style : 'default';
     const hint = (on) => () => setHint(on ? node : null);
     return h(Button, {
-      variant: style === 'primary' ? 'primary' : 'outline', danger: style === 'danger', disabled: locked, onClick: () => send(node),
+      variant: style === 'primary' ? 'primary' : 'outline', danger: style === 'danger', disabled: locked || copy, onClick: () => send(node),
       onPointerEnter: hint(true), onPointerLeave: hint(false), onFocus: hint(true), onBlur: hint(false),
     }, fillCard(node.label, values) || 'Continue');
   }
@@ -2686,13 +2812,58 @@ function installCards(ctx, React, ui, createPortal) {
     } catch { /* storage is full or off */ }
   }
 
+  // The cards you saved, shared by the page and the bookmark on every card.
+  const saved = (() => {
+    let state = { cards: null, error: '' };
+    let asked = false;
+    const listeners = new Set();
+    const set = (next) => { state = next; for (const fn of listeners) fn(); };
+    const call = async (body) => {
+      const response = await fetch('api/dsh-os/cards', {
+        credentials: 'same-origin', cache: 'no-store',
+        ...body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-dsh-os': 'cards' }, body: JSON.stringify(body) } : {},
+      });
+      if (response.status === 404) throw new Error('Restart the app to finish setting up bookmarks.');
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Bookmarks request failed (HTTP ${response.status}).`);
+      set({ cards: result.cards, error: '' });
+    };
+    const load = () => { asked = true; return call().catch((error) => set({ ...state, error: error.message })); };
+    const subscribe = (fn) => {
+      listeners.add(fn);
+      if (!asked) load();
+      return () => listeners.delete(fn);
+    };
+    return { act: call, load, use: () => useSyncExternalStore(subscribe, () => state) };
+  })();
+
+  /** Keeps a card, with what is filled in, on the Bookmarks page. */
+  function Bookmark({ code, title, values, sessionId, notify }) {
+    const { cards } = saved.use();
+    const [busy, setBusy] = useState(false);
+    const own = plainCard(code);
+    const kept = cards?.find((c) => c.code === own);
+    const toggle = async () => {
+      setBusy(true);
+      try {
+        await saved.act(kept ? { action: 'remove', id: kept.id } : { action: 'save', code: own, title, values, session: sessionId });
+        notify(kept ? 'Removed from Bookmarks.' : 'Added to Bookmarks.');
+      } catch (error) {
+        notify(error.message, true);
+      } finally {
+        setBusy(false);
+      }
+    };
+    return h(Button, { icon: kept ? 'bookmarked' : 'bookmark', label: kept ? 'Remove bookmark' : 'Bookmark', 'aria-pressed': Boolean(kept), disabled: busy, onClick: toggle });
+  }
+
   // Shared by every card in a chat: the history is read once per change.
   const histories = new WeakMap();
   function historyOf(window) {
     if (!histories.has(window)) histories.set(window, cardHistory(window.entries));
     return histories.get(window);
   }
-  const bindingOf = (sessionId) => ctx.get('sessions')?.binding(sessionId);
+  const bindingOf = (sessionId) => (sessionId === undefined ? undefined : ctx.get('sessions')?.binding(sessionId));
 
   function useStatus(sessionId, card, code) {
     const source = bindingOf(sessionId)?.eventSource;
@@ -2709,9 +2880,10 @@ function installCards(ctx, React, ui, createPortal) {
   // Words sent but not in the chat yet, so that leaving and coming back does not open the card again.
   const outbox = new Map();
 
-  function CardView({ code, card, complete, streaming, sessionId, denied }) {
-    const key = `${sessionId}:${card.id}:${cardHash(plainCard(code))}`;
-    const [edits, setEdits] = useState(() => (streaming ? undefined : recall(key)));
+  /** `copy` is a saved card: it works on its own, but its buttons have no chat to send to. */
+  function CardView({ code, card, complete, streaming, sessionId, denied, copy }) {
+    const key = `${copy ? `saved-${copy.at}` : sessionId}:${card.id}:${cardHash(plainCard(code))}`;
+    const [edits, setEdits] = useState(() => (streaming ? undefined : recall(key) ?? copy?.values));
     const [errors, setErrors] = useState({});
     const [hint, setHint] = useState(null);
     const [asking, setAsking] = useState(null);
@@ -2764,7 +2936,7 @@ function installCards(ctx, React, ui, createPortal) {
       }
     };
     const send = (button) => {
-      if (locked || !button) return;
+      if (locked || copy || !button) return;
       const wrong = button.include === false ? {} : checkCard(card, values);
       setErrors(wrong);
       const first = Object.keys(wrong)[0];
@@ -2782,13 +2954,14 @@ function installCards(ctx, React, ui, createPortal) {
     const primary = buttons.find((b) => b.style === 'primary');
     const main = primary ?? buttons[0];
     const preview = (hint ?? main) && cardMessage(card, hint ?? main, values);
-    const tree = { parts, values, errors, set, locked, send, setHint, submit: () => send(primary ?? (buttons.length === 1 ? main : undefined)) }; // Enter never picks between buttons.
+    const tree = { parts, values, errors, set, locked, copy: Boolean(copy), send, setHint, submit: () => send(primary ?? (buttons.length === 1 ? main : undefined)) }; // Enter never picks between buttons.
     const foot = streaming ? [h('span', { key: 'dot', className: 'dsos-ui-building' }), h('span', { key: 'text' }, 'Building…')]
       : !complete ? h('span', null, 'The reply stopped before this card was finished.')
         : status.replaced ? [h(Tag, { key: 'tag', tone: 'outline' }, 'Updated below')]
           : answer && !again && !(card.keep && hint) ? [h(Tag, { key: 'tag', tone: 'success' }, 'Sent'), h('span', { key: 'text' }, answer),
             !card.keep && !denied && h('button', { key: 'again', type: 'button', className: 'dsos-ui-again', onClick: () => { outbox.delete(key); setAgain(true); setSent(null); } }, 'Answer again')]
             : sent === 'sending' ? h('span', null, 'Sending…')
+              : copy ? main && h('span', null, 'Saved copy. Its buttons work in the chat it came from.')
               : denied ? main && h('span', null, 'You cannot send messages in this chat.')
                 : preview && h('span', { title: preview.text }, `Sends: ${[preview.words, ...preview.lines.map((l) => l.slice(2))].join(' · ')}`);
 
@@ -2796,11 +2969,12 @@ function installCards(ctx, React, ui, createPortal) {
       ref: box ?? inline, className: 'dsos-card', 'data-off': off ? '' : undefined, ...box ? { role: 'dialog', 'aria-modal': true, 'aria-label': card.title || 'Card', tabIndex: -1 } : {},
     },
     h('div', { className: 'dsos-card-header' }, h('span', null, 'ui'), h('div', { className: 'dsos-card-actions' },
+      !copy && !streaming && complete && h(Bookmark, { code, title: fillCard(card.title, values), values, sessionId, notify }),
       h(Button, { icon: source ? 'eye' : 'code', label: source ? 'Show card' : 'Show source', onClick: () => setSource(!source) }),
       source && h(CopyButton, { text: code }),
       h(Button, { icon: box ? 'close' : 'fullscreen', label: box ? 'Close' : 'Expand', onClick: box ? shrink : () => setFull(true) }))),
     source ? h('pre', null, h('code', null, code)) : h('div', { ref: view, className: 'dsos-ui' },
-      card.title && h('div', { className: 'dsos-ui-title', role: 'heading', 'aria-level': 3 }, h(Rich, { text: card.title })),
+      card.title && (!copy || box) && h('div', { className: 'dsos-ui-title', role: 'heading', 'aria-level': 3 }, h(Rich, { text: card.title })),
       card.subtitle && h('div', { className: 'dsos-ui-subtitle' }, h(Rich, { text: card.subtitle })),
       h(Body, { nodes: card.body }),
       foot && h('div', { className: 'dsos-ui-foot', role: 'status' }, foot)));
@@ -2834,6 +3008,51 @@ function installCards(ctx, React, ui, createPortal) {
   ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
     name: 'conversation.chat.markdown.fence', key: 'ui', id: 'dsh-os-ui',
   }, CardFence));
+
+  /** A saved card on the Bookmarks page. */
+  function SavedCard({ record }) {
+    const read = useMemo(() => {
+      try { return { card: readCard(parseCard(record.code).value, record.code) }; } catch (error) { return { error: error.message }; }
+    }, [record.code]);
+    const source = h('div', { className: 'dsos-prose' }, record.code);
+    return read.error ? source : h(Guard, { code: record.code, fallback: source }, h(CardView, { code: record.code, card: read.card, complete: true, copy: record }));
+  }
+  installCardsPage(ctx, React, ui, { saved, draw: (record) => h(SavedCard, { key: `${record.id}-${record.at}`, record }) });
+
+  const replies = new WeakMap();
+  function repliesOf(window) {
+    if (!replies.has(window)) replies.set(window, plainReplies(window.entries));
+    return replies.get(window);
+  }
+
+  /** Under a longer reply without a card: asks the agent to draw it. */
+  function ShowMe({ sessionId, messageId, useAccess }) {
+    const denied = useAccess?.('session/prompt') === false;
+    const binding = bindingOf(sessionId);
+    const source = binding?.eventSource;
+    const subscribe = useCallback((fn) => source?.subscribe(fn) ?? (() => {}), [source]);
+    const text = useSyncExternalStore(subscribe, () => (source ? repliesOf(source.getSnapshot()).get(messageId) : undefined));
+    const [asked, setAsked] = useState(false);
+    const [notify, toast] = useToast();
+    if (denied || !text) return toast;
+    const ask = async () => {
+      setAsked(true);
+      try {
+        const result = await binding.session.prompt([{ type: 'text', text: showMeMessage(text) }], 'queue');
+        if (!result.ok) throw new Error(result.error.message);
+        setTimeout(setAsked, 3000, false); // Long enough not to ask twice by accident.
+      } catch (error) {
+        setAsked(false);
+        notify(`Not sent: ${error.message}`, true);
+      }
+    };
+    return h(React.Fragment, null,
+      h('button', { type: 'button', className: 'dsos-button dsos-show', 'data-variant': 'ghost', 'data-icon-only': '', 'aria-label': 'Show me as a card', title: 'Show me as a card', disabled: asked, onClick: ask },
+        h(Icon, { name: 'show' })), toast);
+  }
+  ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
+    name: 'conversation.chat.assistant-actions', id: 'dsh-os-show-me', order: 5,
+  }, ShowMe));
 }
 
     // Renders ```mermaid fences in the chat. build.mjs inlines this into client.js.
@@ -2999,7 +3218,7 @@ function installMermaid(ctx, React, ui, load) {
         installMermaid(ctx, require('react'), ui, () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
         // Values our controls use without a fallback, besides the ones the theme overrides.
         const used = [...(UI_CSS + CARD_CSS).matchAll(/var\((--dsw?-[\w-]+)\)/g)].map((m) => m[1]);
-        const ThemeCheck = createThemeCheck(require('react'), ui, new Set([...Object.keys(TOKENS), ...used]));
+        const ThemeCheck = createThemeCheck(require('react'), ui, new Set([...Object.keys(TOKENS), ...used, '--dsh-chat-content-width-resolved']));
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-os-theme-check' }, ThemeCheck));
         ctx.effect(installSizing);
         ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));

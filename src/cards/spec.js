@@ -520,3 +520,45 @@ function cardStatus(history, card, code) {
   const answer = history.slice(last + 1).findLast((x) => x.answer === card.id);
   return answer ? { answer } : {};
 }
+
+/** What a saved card holds, for the list on the Bookmarks page. */
+function aboutCard(code) {
+  try {
+    const card = readCard(parseCard(code).value, code);
+    const kinds = new Set();
+    const visit = (nodes) => {
+      for (const node of nodes) {
+        if (['diagram', 'slides', 'chart', 'table', 'steps', 'list'].includes(node.type)) kinds.add(node.type);
+        visit([...node.body ?? [], ...(node.tabs ?? []).flatMap((t) => t.body)]);
+      }
+    };
+    visit(card.body);
+    if (card.fields.some((f) => f.type !== 'table')) kinds.add('inputs');
+    return { subtitle: cardText(card.subtitle), parts: [...kinds].join(', ') };
+  } catch {
+    return { subtitle: '', parts: '' };
+  }
+}
+
+// Shorter replies gain nothing from being drawn.
+const SHOW_ME_MIN = 280;
+
+/** The replies in a chat that could be a card but are not, as message id to text, from its loaded events. */
+function plainReplies(entries) {
+  const found = new Map();
+  for (const { type, event } of entries) {
+    if (type !== 'event' || event.type !== 'assistant/message') continue;
+    const message = event.data.message;
+    const text = (message?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+    const prose = text.replace(/```[\s\S]*?(```|$)/g, '').trim();
+    if (message?.id !== undefined && prose.length >= SHOW_ME_MIN && !text.match(CARD_FENCE)) found.set(message.id, text);
+  }
+  return found;
+}
+
+/** What the Show me button sends. It quotes the start of the reply, so that an older one is found too. */
+function showMeMessage(text) {
+  const start = text.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/[#*`>|_]+/g, '').replace(/\s+/g, ' ').trim();
+  const quote = start.length > 140 ? `${start.slice(0, 140).replace(/\s\S*$/, '')}…` : start;
+  return `Show me this reply as a card. Same content, nothing new:\n\n> ${quote}`;
+}

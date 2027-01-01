@@ -9,7 +9,7 @@ My all-in-one plugin for DeepSeek Harness.
 - [Skills](src/skills): guides learned from your chats
 - [Judge](src/judge): scores work and turns repeated flaws into instructions
 - [Style](src/style): keeps replies short
-- [Cards](src/cards): interactive cards the agent can answer with
+- [Cards](src/cards): interactive cards the agent can answer with, a **Show me** button, and bookmarks
 - [Mermaid](src/mermaid): diagram viewer in the chat
 
 ## Install

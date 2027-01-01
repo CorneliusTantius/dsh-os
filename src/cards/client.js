@@ -148,6 +148,10 @@ const CARD_CSS = `
 .dsos-ui-preview { display: block; margin: 12px 0 0; padding: 10px 12px; max-height: 200px; overflow: auto; border-radius: var(--dsw-radius-md); background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; white-space: pre-wrap; }
 .dsos-ui-building { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; background: #D71921; animation: dsos-ui-pulse 1s ease-in-out infinite alternate; }
 @keyframes dsos-ui-pulse { to { opacity: 0.2; } }
+.dsos-card-actions .dsos-button[aria-pressed='true'] { color: #D71921; }
+.dsos-show svg { width: 16px; height: 16px; }
+.dsos-show:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
+.dsos-detail-scroll > .dsos-card { margin: 0; }
 .dsos-ui-full { z-index: 900; }
 .dsos-ui-full > .dsos-card { position: relative; width: min(1100px, 100%); max-height: 100%; margin: 0; overflow: auto; box-shadow: var(--dsw-elevation-prominent); outline: none; }
 .dsos-ui-full .dsos-card-header { position: sticky; top: 0; z-index: 2; background: inherit; }
@@ -638,11 +642,11 @@ function installCards(ctx, React, ui, createPortal) {
   }
 
   function SendButton({ node }) {
-    const { values, send, locked, setHint } = useContext(Card);
+    const { values, send, locked, setHint, copy } = useContext(Card);
     const style = node.style === 'primary' || node.style === 'danger' ? node.style : 'default';
     const hint = (on) => () => setHint(on ? node : null);
     return h(Button, {
-      variant: style === 'primary' ? 'primary' : 'outline', danger: style === 'danger', disabled: locked, onClick: () => send(node),
+      variant: style === 'primary' ? 'primary' : 'outline', danger: style === 'danger', disabled: locked || copy, onClick: () => send(node),
       onPointerEnter: hint(true), onPointerLeave: hint(false), onFocus: hint(true), onBlur: hint(false),
     }, fillCard(node.label, values) || 'Continue');
   }
@@ -771,13 +775,58 @@ function installCards(ctx, React, ui, createPortal) {
     } catch { /* storage is full or off */ }
   }
 
+  // The cards you saved, shared by the page and the bookmark on every card.
+  const saved = (() => {
+    let state = { cards: null, error: '' };
+    let asked = false;
+    const listeners = new Set();
+    const set = (next) => { state = next; for (const fn of listeners) fn(); };
+    const call = async (body) => {
+      const response = await fetch('api/dsh-os/cards', {
+        credentials: 'same-origin', cache: 'no-store',
+        ...body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-dsh-os': 'cards' }, body: JSON.stringify(body) } : {},
+      });
+      if (response.status === 404) throw new Error('Restart the app to finish setting up bookmarks.');
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Bookmarks request failed (HTTP ${response.status}).`);
+      set({ cards: result.cards, error: '' });
+    };
+    const load = () => { asked = true; return call().catch((error) => set({ ...state, error: error.message })); };
+    const subscribe = (fn) => {
+      listeners.add(fn);
+      if (!asked) load();
+      return () => listeners.delete(fn);
+    };
+    return { act: call, load, use: () => useSyncExternalStore(subscribe, () => state) };
+  })();
+
+  /** Keeps a card, with what is filled in, on the Bookmarks page. */
+  function Bookmark({ code, title, values, sessionId, notify }) {
+    const { cards } = saved.use();
+    const [busy, setBusy] = useState(false);
+    const own = plainCard(code);
+    const kept = cards?.find((c) => c.code === own);
+    const toggle = async () => {
+      setBusy(true);
+      try {
+        await saved.act(kept ? { action: 'remove', id: kept.id } : { action: 'save', code: own, title, values, session: sessionId });
+        notify(kept ? 'Removed from Bookmarks.' : 'Added to Bookmarks.');
+      } catch (error) {
+        notify(error.message, true);
+      } finally {
+        setBusy(false);
+      }
+    };
+    return h(Button, { icon: kept ? 'bookmarked' : 'bookmark', label: kept ? 'Remove bookmark' : 'Bookmark', 'aria-pressed': Boolean(kept), disabled: busy, onClick: toggle });
+  }
+
   // Shared by every card in a chat: the history is read once per change.
   const histories = new WeakMap();
   function historyOf(window) {
     if (!histories.has(window)) histories.set(window, cardHistory(window.entries));
     return histories.get(window);
   }
-  const bindingOf = (sessionId) => ctx.get('sessions')?.binding(sessionId);
+  const bindingOf = (sessionId) => (sessionId === undefined ? undefined : ctx.get('sessions')?.binding(sessionId));
 
   function useStatus(sessionId, card, code) {
     const source = bindingOf(sessionId)?.eventSource;
@@ -794,9 +843,10 @@ function installCards(ctx, React, ui, createPortal) {
   // Words sent but not in the chat yet, so that leaving and coming back does not open the card again.
   const outbox = new Map();
 
-  function CardView({ code, card, complete, streaming, sessionId, denied }) {
-    const key = `${sessionId}:${card.id}:${cardHash(plainCard(code))}`;
-    const [edits, setEdits] = useState(() => (streaming ? undefined : recall(key)));
+  /** `copy` is a saved card: it works on its own, but its buttons have no chat to send to. */
+  function CardView({ code, card, complete, streaming, sessionId, denied, copy }) {
+    const key = `${copy ? `saved-${copy.at}` : sessionId}:${card.id}:${cardHash(plainCard(code))}`;
+    const [edits, setEdits] = useState(() => (streaming ? undefined : recall(key) ?? copy?.values));
     const [errors, setErrors] = useState({});
     const [hint, setHint] = useState(null);
     const [asking, setAsking] = useState(null);
@@ -849,7 +899,7 @@ function installCards(ctx, React, ui, createPortal) {
       }
     };
     const send = (button) => {
-      if (locked || !button) return;
+      if (locked || copy || !button) return;
       const wrong = button.include === false ? {} : checkCard(card, values);
       setErrors(wrong);
       const first = Object.keys(wrong)[0];
@@ -867,13 +917,14 @@ function installCards(ctx, React, ui, createPortal) {
     const primary = buttons.find((b) => b.style === 'primary');
     const main = primary ?? buttons[0];
     const preview = (hint ?? main) && cardMessage(card, hint ?? main, values);
-    const tree = { parts, values, errors, set, locked, send, setHint, submit: () => send(primary ?? (buttons.length === 1 ? main : undefined)) }; // Enter never picks between buttons.
+    const tree = { parts, values, errors, set, locked, copy: Boolean(copy), send, setHint, submit: () => send(primary ?? (buttons.length === 1 ? main : undefined)) }; // Enter never picks between buttons.
     const foot = streaming ? [h('span', { key: 'dot', className: 'dsos-ui-building' }), h('span', { key: 'text' }, 'Building…')]
       : !complete ? h('span', null, 'The reply stopped before this card was finished.')
         : status.replaced ? [h(Tag, { key: 'tag', tone: 'outline' }, 'Updated below')]
           : answer && !again && !(card.keep && hint) ? [h(Tag, { key: 'tag', tone: 'success' }, 'Sent'), h('span', { key: 'text' }, answer),
             !card.keep && !denied && h('button', { key: 'again', type: 'button', className: 'dsos-ui-again', onClick: () => { outbox.delete(key); setAgain(true); setSent(null); } }, 'Answer again')]
             : sent === 'sending' ? h('span', null, 'Sending…')
+              : copy ? main && h('span', null, 'Saved copy. Its buttons work in the chat it came from.')
               : denied ? main && h('span', null, 'You cannot send messages in this chat.')
                 : preview && h('span', { title: preview.text }, `Sends: ${[preview.words, ...preview.lines.map((l) => l.slice(2))].join(' · ')}`);
 
@@ -881,11 +932,12 @@ function installCards(ctx, React, ui, createPortal) {
       ref: box ?? inline, className: 'dsos-card', 'data-off': off ? '' : undefined, ...box ? { role: 'dialog', 'aria-modal': true, 'aria-label': card.title || 'Card', tabIndex: -1 } : {},
     },
     h('div', { className: 'dsos-card-header' }, h('span', null, 'ui'), h('div', { className: 'dsos-card-actions' },
+      !copy && !streaming && complete && h(Bookmark, { code, title: fillCard(card.title, values), values, sessionId, notify }),
       h(Button, { icon: source ? 'eye' : 'code', label: source ? 'Show card' : 'Show source', onClick: () => setSource(!source) }),
       source && h(CopyButton, { text: code }),
       h(Button, { icon: box ? 'close' : 'fullscreen', label: box ? 'Close' : 'Expand', onClick: box ? shrink : () => setFull(true) }))),
     source ? h('pre', null, h('code', null, code)) : h('div', { ref: view, className: 'dsos-ui' },
-      card.title && h('div', { className: 'dsos-ui-title', role: 'heading', 'aria-level': 3 }, h(Rich, { text: card.title })),
+      card.title && (!copy || box) && h('div', { className: 'dsos-ui-title', role: 'heading', 'aria-level': 3 }, h(Rich, { text: card.title })),
       card.subtitle && h('div', { className: 'dsos-ui-subtitle' }, h(Rich, { text: card.subtitle })),
       h(Body, { nodes: card.body }),
       foot && h('div', { className: 'dsos-ui-foot', role: 'status' }, foot)));
@@ -919,4 +971,49 @@ function installCards(ctx, React, ui, createPortal) {
   ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
     name: 'conversation.chat.markdown.fence', key: 'ui', id: 'dsh-os-ui',
   }, CardFence));
+
+  /** A saved card on the Bookmarks page. */
+  function SavedCard({ record }) {
+    const read = useMemo(() => {
+      try { return { card: readCard(parseCard(record.code).value, record.code) }; } catch (error) { return { error: error.message }; }
+    }, [record.code]);
+    const source = h('div', { className: 'dsos-prose' }, record.code);
+    return read.error ? source : h(Guard, { code: record.code, fallback: source }, h(CardView, { code: record.code, card: read.card, complete: true, copy: record }));
+  }
+  installCardsPage(ctx, React, ui, { saved, draw: (record) => h(SavedCard, { key: `${record.id}-${record.at}`, record }) });
+
+  const replies = new WeakMap();
+  function repliesOf(window) {
+    if (!replies.has(window)) replies.set(window, plainReplies(window.entries));
+    return replies.get(window);
+  }
+
+  /** Under a longer reply without a card: asks the agent to draw it. */
+  function ShowMe({ sessionId, messageId, useAccess }) {
+    const denied = useAccess?.('session/prompt') === false;
+    const binding = bindingOf(sessionId);
+    const source = binding?.eventSource;
+    const subscribe = useCallback((fn) => source?.subscribe(fn) ?? (() => {}), [source]);
+    const text = useSyncExternalStore(subscribe, () => (source ? repliesOf(source.getSnapshot()).get(messageId) : undefined));
+    const [asked, setAsked] = useState(false);
+    const [notify, toast] = useToast();
+    if (denied || !text) return toast;
+    const ask = async () => {
+      setAsked(true);
+      try {
+        const result = await binding.session.prompt([{ type: 'text', text: showMeMessage(text) }], 'queue');
+        if (!result.ok) throw new Error(result.error.message);
+        setTimeout(setAsked, 3000, false); // Long enough not to ask twice by accident.
+      } catch (error) {
+        setAsked(false);
+        notify(`Not sent: ${error.message}`, true);
+      }
+    };
+    return h(React.Fragment, null,
+      h('button', { type: 'button', className: 'dsos-button dsos-show', 'data-variant': 'ghost', 'data-icon-only': '', 'aria-label': 'Show me as a card', title: 'Show me as a card', disabled: asked, onClick: ask },
+        h(Icon, { name: 'show' })), toast);
+  }
+  ctx.slots.inject('conversation.chat.assistant-actions', () => ctx.slots.register({
+    name: 'conversation.chat.assistant-actions', id: 'dsh-os-show-me', order: 5,
+  }, ShowMe));
 }
