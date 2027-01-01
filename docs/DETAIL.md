@@ -82,7 +82,7 @@ Guides for kinds of work, learned from your chats. Each is a `SKILL.md` in `~/.d
 
 ## Short replies
 
-Every chat, with any preset, is told to answer in at most 300 words and to prefer lists, tables and Mermaid diagrams. Subagents are left out, since they report to another agent. Edit the wording in `src/style/index.js`.
+Every chat, with any preset, is told to answer in at most 300 words and to show things in cards, lists and tables rather than paragraphs. Subagents are left out, since they report to another agent. Edit the wording in `src/style/index.js`.
 
 ## Cards
 
@@ -93,7 +93,7 @@ Agents can answer with interactive cards: a ```` ```ui ```` block of JSON is dra
 - A click sends a normal chat message. The line at the bottom of a card shows what will be sent, and nothing is sent without a click or Enter in a field. Red buttons ask first.
 - What you typed stays after a restart. A card locks once answered; **Answer again** opens it. When the agent sends a newer version, the old one says **Updated below**.
 - Cards are drawn from a fixed set of parts. They cannot hold HTML or scripts, load pictures or open anything but web links, and a click never skips DSH's own permission questions.
-- The instructions for agents are in `src/cards/index.js`. They add about 1,000 tokens to each chat.
+- The instructions for agents are in `src/cards/index.js`. They make cards the default for any answer longer than about two sentences, and add about 1,300 tokens to each chat.
 
 ## Mermaid
 

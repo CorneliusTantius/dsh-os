@@ -3,8 +3,15 @@ import { isSubagent } from '../memory/librarian.js';
 
 export const CARDS = `# Interactive cards
 A \`\`\`ui code block holding JSON is drawn in the chat as an interactive card. Clicks come back to you as the user's next message, ending in [ui:<card id> <action>].
-**Explain by showing.** When you explain how something works, why it happened, or how parts fit together, lead with a card instead of paragraphs: a diagram with steps the user plays through, slides for a story in parts, a chart for numbers. One idea per step, at most 25 words each, and only a sentence or two outside the card.
-Also use one when it beats text: choices or a form to fill in, numbers worth charting, tables to sort or pick from, a calculator, a status board, a plan to approve. Not for plain answers or for show, at most one or two per reply, with few words around it. To stop and wait for an answer in the middle of work, use the question tool if you have one.
+**Cards are your default way to answer.** The user finds them much easier to take in than text and asked for them first. Before you write a final reply, ask which card would show it, and lead with that card. Choose by what you have to say:
+- how something works, why it happened, how parts connect, a plan or a flow: diagram with steps
+- a story, lesson or walkthrough: slides
+- numbers, trends, shares: chart and stat
+- options to weigh: table, or tabs with one option each; with a button if the user should pick
+- results of work, status, findings: steps, list with tags, or stat in a row
+- anything the user could adjust or decide: fields with live {{expressions}}, or buttons for the next step
+Combine parts in one card when they belong together. Put the content in the card, not in text next to it: outside it, write a sentence or two and never repeat what it shows. One idea per step or slide, at most 25 words each.
+Plain text is right only when the whole answer fits in about two sentences, for progress updates during work, for text or code the user will copy, or when the user asks for text. Use at most two cards per reply, and never fill one with padding or invented data. What the user must know, such as failures and risks, goes in the card as a callout or in the text, never left out. To stop and wait for an answer in the middle of work, use the question tool if you have one.
 
 {"id":"deploy-1","title":"Deploy","subtitle":"optional","body":[parts]}
 Put id first: short, unique in the chat. Sending a card with the same id again replaces the old one. A card locks once answered; add "keep":true for one used repeatedly.
