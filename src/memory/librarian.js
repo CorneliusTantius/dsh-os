@@ -1,5 +1,6 @@
 // The librarian: the only agent that writes memory. It reviews a chat once it goes quiet, carries
 // out "remember" and "forget" requests at once, marks which notes helped, and tidies when asked.
+import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
 import { createJudgeStore, JUDGE_RULES, ratingIn, ratings } from '../judge/store.js';
 import { createBuilder } from '../skills/builder.js';
@@ -12,6 +13,8 @@ const TRANSCRIPT_BUDGET = 32000;
 const CONTEXT_BUDGET = 6000; // Recent chat shown with an explicit request.
 const TIMEOUT_MS = 180000;
 const CATCH_UP = 5;
+// Renewed while working; runs out soon after a crash.
+const LOCK_MS = 30000;
 
 const LIMITS = {
   review: { writes: 4, create: 2, archive: 0 },
@@ -165,7 +168,7 @@ export function apply(store, answer, { kind, full, cwd, session, marked = new Se
   return { saved, archived, marks, skipped };
 }
 
-async function callModel(ctx, route, configure, system, input, sessionId, signal) {
+async function callModel(ctx, route, configure, system, input, sessionId, signal, onUsage) {
   const call = await ctx.llm.prepareCall({ ...route, maxTokens: 8000 }, signal, configure);
   let answer = '';
   for await (const chunk of call.stream({
@@ -173,6 +176,7 @@ async function callModel(ctx, route, configure, system, input, sessionId, signal
     messages: [{ role: 'user', content: [{ type: 'text', text: input }] }],
   })) {
     if (chunk.type === 'text-delta') answer += chunk.text;
+    if (chunk.type === 'usage') onUsage(chunk.usage);
     if (chunk.type !== 'finish') continue;
     if (chunk.reason.kind === 'error' || chunk.reason.kind === 'aborted') throw new Error(chunk.reason.failure.message);
     if (chunk.reason.kind === 'max-tokens') throw new Error('The answer was cut off.');
@@ -196,6 +200,7 @@ export function startLibrarian(ctx, store, { idleMinutes = IDLE_MINUTES, skills 
   const lifetime = new AbortController();
   let queue = Promise.resolve();
   let busy = 0;
+  const owner = randomUUID();
 
   /** One call on the model picked for this role on its page, else the chat's own. */
   async function complete(role, system, input, chat, sessionId) {
@@ -203,19 +208,35 @@ export function startLibrarian(ctx, store, { idleMinutes = IDLE_MINUTES, skills 
     const picked = store.getMeta(`model:${role}`);
     const route = picked ?? chat;
     if (!route) throw new Error('No model to use yet.');
+    const tokens = { input: 0, output: 0 };
+    const call = async (to) => {
+      let usage;
+      try {
+        return await callModel(ctx, to, leastEffort, system, input, sessionId, signal(), (u) => { usage = u; });
+      } finally {
+        // A failed call can cost tokens too.
+        if (usage && !lifetime.signal.aborted) {
+          const cached = usage.cacheReadTokens ?? 0;
+          const read = usage.inputTokens + cached + (usage.cacheWriteTokens ?? 0);
+          tokens.input += read;
+          tokens.output += usage.outputTokens;
+          store.addSpend(role, to, { input: read, cached, output: usage.outputTokens });
+        }
+      }
+    };
     try {
-      return { text: await callModel(ctx, route, leastEffort, system, input, sessionId, signal()), model: route.model };
+      return { text: await call(route), model: route.model, tokens };
     } catch (error) {
       // A picked model without balance or access must not silently stop memory: use the chat's own.
       if (!picked || !chat || lifetime.signal.aborted || (picked.provider === chat.provider && picked.model === chat.model)) throw error;
-      const text = await callModel(ctx, chat, leastEffort, system, input, sessionId, signal());
-      return { text, model: `${chat.model} (fallback: ${String(error.message).slice(0, 80)})` };
+      const text = await call(chat);
+      return { text, tokens, model: `${chat.model} (fallback: ${String(error.message).slice(0, 80)})` };
     }
   }
 
   async function ask(kind, input, chat, sessionId) {
-    const { text, model } = await complete('librarian', RULES[kind], input, chat, sessionId);
-    return { ...parse(text), model };
+    const { text, model, tokens } = await complete('librarian', RULES[kind], input, chat, sessionId);
+    return { ...parse(text), model, tokens };
   }
 
   const chatModel = (session) => {
@@ -275,7 +296,7 @@ export function startLibrarian(ctx, store, { idleMinutes = IDLE_MINUTES, skills 
       store.setMeta(`pending:${session.id}`, undefined);
     }
     const { verdict, ...done } = result;
-    store.addActivity(kind, { ...done, model: answer.model, project });
+    store.addActivity(kind, { ...done, model: answer.model, tokens: answer.tokens, project });
     // A new guide is only learned from work that went well; a guide that led wrong is fixed either way.
     if (build && !request && answer.skill && (answer.skill.fix || verdict?.score >= 4)) {
       const about = verdict ? `${answer.skill.about}\nThe review scored the work ${verdict.score}/5: ${verdict.why}` : answer.skill.about;
@@ -300,8 +321,23 @@ export function startLibrarian(ctx, store, { idleMinutes = IDLE_MINUTES, skills 
     ].filter(Boolean).join('\n\n');
     const answer = await ask('tidy', input, store.getMeta('route'));
     const result = apply(store, answer, { kind: 'tidy', full: notes.full, cwd: '', session: 'tidy' });
-    store.addActivity('tidy', { ...result, model: answer.model });
+    store.addActivity('tidy', { ...result, model: answer.model, tokens: answer.tokens });
     return { ...result, model: answer.model };
+  }
+
+  /** Run `job` while holding the lock that other running apps respect. */
+  async function alone(job) {
+    while (!store.lock(owner, LOCK_MS)) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      lifetime.signal.throwIfAborted();
+    }
+    const renew = setInterval(() => { try { store.lock(owner, LOCK_MS); } catch { /* busy or closed; tried again */ } }, LOCK_MS / 3);
+    try {
+      return await job();
+    } finally {
+      clearInterval(renew);
+      try { store.unlock(owner); } catch { /* closed; the lock runs out */ }
+    }
   }
 
   /** One run at a time, so two cannot write over each other's picture of the memory. */
@@ -309,7 +345,7 @@ export function startLibrarian(ctx, store, { idleMinutes = IDLE_MINUTES, skills 
     busy += 1;
     const result = queue.then(() => {
       lifetime.signal.throwIfAborted();
-      return job();
+      return alone(job);
     });
     queue = result.catch((error) => {
       if (lifetime.signal.aborted) return;
@@ -354,22 +390,27 @@ export function startLibrarian(ctx, store, { idleMinutes = IDLE_MINUTES, skills 
 
   /** Review chats whose review was still waiting when the app last closed. */
   async function catchUp(sessions) {
+    let active = false;
     for (const [id, attempts] of store.metaWithPrefix('pending:').slice(0, CATCH_UP)) {
       if (lifetime.signal.aborted || timers.has(id)) continue;
       // Give up after a few tries, so a chat that cannot be reviewed is not retried forever.
       if (attempts >= 3) { store.setMeta(`pending:${id}`, undefined); continue; }
-      store.setMeta(`pending:${id}`, attempts + 1);
       try {
         const { session: header, events } = await sessions.readSession(id);
+        // Still going on in another running app, which will review it itself unless it closes first.
+        if ((events.at(-1)?.time ?? 0) > Date.now() - idleMinutes * 60000) { active = true; continue; }
+        store.setMeta(`pending:${id}`, attempts + 1);
         // A stored chat has no live request context, so take its model from the log.
         const context = events.findLast((e) => e.type === 'request/context')?.data;
         const session = { id, header, seq: (events.at(-1)?.seq ?? -1) + 1, snapshotEvents: () => events, requestContext: () => context };
         if (isSubagent(session)) store.setMeta(`pending:${id}`, undefined);
         else await enqueue('review', () => review(session));
       } catch (error) {
+        store.setMeta(`pending:${id}`, attempts + 1);
         ctx.logger?.warn(`dsh-os librarian: could not catch up on a chat: ${error.message}`);
       }
     }
+    if (active && !lifetime.signal.aborted) background.push(later(() => { catchUp(sessions).catch(() => {}); }, (idleMinutes + 1) * 60000));
   }
 
   const background = [];
@@ -381,6 +422,7 @@ export function startLibrarian(ctx, store, { idleMinutes = IDLE_MINUTES, skills 
     for (const id of [...timers.keys()]) cancel(id);
     for (const timer of background) clearTimeout(timer);
     lifetime.abort();
+    try { store.unlock(owner); } catch { /* closed; the lock runs out */ }
   });
 
   return {
@@ -388,7 +430,8 @@ export function startLibrarian(ctx, store, { idleMinutes = IDLE_MINUTES, skills 
     tidy: () => enqueue('tidy', tidy),
     buildSkill: (session, request) => enqueue('skill', () => build(session, { request })),
     catchUp,
-    busy: () => busy > 0,
+    // Also while another running app's librarian works.
+    busy: () => busy > 0 || Boolean(store.lockedBy()),
     judge,
   };
 }

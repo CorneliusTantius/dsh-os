@@ -69,9 +69,9 @@ export function createBuilder({ skills, ask, others, record }) {
       request ? `## The user asked for this skill, passed on by the chat agent\n${request}` : `## Why you were called\n${about}`,
     ].filter(Boolean).join('\n\n');
 
-    const { text, model } = await ask(RULES, input, session);
+    const { text, model, tokens } = await ask(RULES, input, session);
     const { skill, why } = parse(text);
-    const result = { saved: [], skipped: [], why, model };
+    const result = { saved: [], skipped: [], why, model, tokens };
     if (skill) {
       try {
         const name = String(skill.name ?? '').trim();

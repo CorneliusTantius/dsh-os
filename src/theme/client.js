@@ -293,8 +293,10 @@ h1, h2, h3, .nothing-headline {
     }
 
     /* __UI__ */
+    /* __THEME_CHECK__ */
     /* __MEMORY_PAGE__ */
     /* __SKILLS_PAGE__ */
+    /* __CARDS__ */
     /* __MERMAID__ */
 
     return {
@@ -303,10 +305,15 @@ h1, h2, h3, .nothing-headline {
         const ui = createUi(require('react'), require('react-dom').createPortal);
         installMemoryPage(ctx, require('react'), ui);
         installSkillsPage(ctx, require('react'), ui);
+        installCards(ctx, require('react'), ui, require('react-dom').createPortal);
         installMermaid(ctx, require('react'), ui, () => require.async('./client.mermaid.js').then((chunk) => chunk.mermaid));
+        // Values our controls use without a fallback, besides the ones the theme overrides.
+        const used = [...(UI_CSS + CARD_CSS).matchAll(/var\((--dsw?-[\w-]+)\)/g)].map((m) => m[1]);
+        const ThemeCheck = createThemeCheck(require('react'), ui, new Set([...Object.keys(TOKENS), ...used]));
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'dsh-os-theme-check' }, ThemeCheck));
         ctx.effect(installSizing);
         ctx.effect(() => ctx.theme.overrideTokens('@local/dsh-os', TOKENS));
-        for (const [name, css] of [['@local/dsh-os', CSS], ['@local/dsh-os/ui', UI_CSS]]) {
+        for (const [name, css] of [['@local/dsh-os', CSS], ['@local/dsh-os/ui', UI_CSS + CARD_CSS]]) {
           ctx.effect(() => {
             const style = document.createElement('style');
             style.dataset.plugin = name;

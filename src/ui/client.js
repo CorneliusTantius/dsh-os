@@ -289,8 +289,8 @@ function createUi(React, createPortal) {
     }, icon && h(Icon, { name: icon, size: 14 }), children);
   }
 
-  const Switch = ({ checked, onChange, label }) => h('button', {
-    type: 'button', role: 'switch', className: 'dsos-switch', 'aria-checked': checked, 'aria-label': label, onClick: () => onChange(!checked),
+  const Switch = ({ checked, onChange, label, disabled }) => h('button', {
+    type: 'button', role: 'switch', className: 'dsos-switch', 'aria-checked': checked, 'aria-label': label, disabled, onClick: () => onChange(!checked),
   }, h('span'));
 
   const Tag = ({ tone = 'neutral', children }) => h('span', { className: 'dsos-tag', 'data-tone': tone }, children);
@@ -360,8 +360,8 @@ function createUi(React, createPortal) {
         }, h('span', null, item.label), item.id === value && h(Icon, { name: 'check', size: 14 }))))), document.body));
   }
 
-  /** Confirmation dialog for an action that cannot be taken back. */
-  function Confirm({ title, action, onConfirm, onClose, children }) {
+  /** Confirmation dialog, by default for an action that cannot be taken back. */
+  function Confirm({ title, action, danger = true, onConfirm, onClose, children }) {
     const card = useRef(null);
     const close = useRef(onClose);
     close.current = onClose;
@@ -395,7 +395,7 @@ function createUi(React, createPortal) {
           h('p', null, children)),
         h('div', { className: 'dsos-modal-footer' },
           h(Button, { 'data-modal-autofocus': '', onClick: onClose }, 'Cancel'),
-          h(Button, { danger: true, onClick: () => { onClose(); onConfirm(); } }, action)))), document.body);
+          h(Button, { danger, variant: danger ? 'outline' : 'primary', onClick: () => { onClose(); onConfirm(); } }, action)))), document.body);
   }
 
   function Toast({ text, error, onDone }) {
@@ -476,6 +476,13 @@ function createUi(React, createPortal) {
   const Field = ({ label, value, onChange, multiline }) => h('label', { className: 'dsos-field' }, label,
     h(multiline ? 'textarea' : 'input', { className: 'dsos-input', value, onChange: (e) => onChange(e.target.value) }));
 
+  const amount = (n) => (n < 1000 ? String(n) : n < 999500 ? `${(n / 1000).toFixed(n < 9950 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`);
+  const tokensText = (tokens) => tokens && `${amount(tokens.input)} tokens in, ${amount(tokens.output)} out`;
+  /** What a background agent used lately, from `store.spent`. */
+  const spentText = (spent) => (spent?.calls
+    ? `Last ${spent.days} days: ${spent.calls} model call${spent.calls === 1 ? '' : 's'}, ${tokensText(spent)}${spent.cached ? ` (${Math.round(spent.cached / spent.input * 100)}% of input cached)` : ''}`
+    : 'Token use is counted from now on.');
+
   /** Dropdown for the model one of our background agents uses. */
   function ModelPicker({ role, label, notify }) {
     const [data, setData] = useState(null);
@@ -513,5 +520,5 @@ function createUi(React, createPortal) {
     return h(Select, { label, items, value: picked ? key(picked) : '', onChange: choose, disabled: !data });
   }
 
-  return { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Pill, Row, Search, Switch, Tag, useDrafts, useToast };
+  return { Button, Confirm, Detail, Empty, Field, Icon, List, ModelPicker, Page, Pill, Row, Search, Select, Switch, Tag, spentText, tokensText, useDrafts, useToast };
 }

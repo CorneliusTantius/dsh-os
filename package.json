@@ -26,6 +26,7 @@
     "src/judge",
     "src/skills",
     "src/style",
+    "src/cards",
     "README.md",
     "client.mermaid.js",
     "vendor/LICENSE-mermaid",

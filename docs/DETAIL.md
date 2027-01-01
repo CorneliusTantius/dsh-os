@@ -12,6 +12,8 @@ A theme inspired by Nothing OS. It is unofficial and not affiliated with Nothing
 
 Switch light, dark or system in **Settings** as usual. Disable the plugin to restore the stock look.
 
+After each start the plugin checks that DSH still has the style names and colors it relies on. If an update removed some, a message appears once and **Activity** on the **Memory** page lists them.
+
 Fonts: [Doto](https://github.com/oliverlalan/Doto) (narrowed by `vendor/condense-doto.py`), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) and [Space Mono](https://github.com/googlefonts/spacemono), all under the SIL Open Font License 1.1 (see `fonts/OFL-*.txt`). Chinese, Japanese and Korean text uses the normal fonts.
 
 ## Memory
@@ -44,6 +46,7 @@ A separate background model call, and the only agent that writes.
 - Carries out "remember", "correct" and "forget" at once. Forgetting archives the note.
 - Marks notes that helped or turned out wrong, and fixes wrong ones when the chat shows what is right.
 - Tidies only when you press **Tidy**: merges, archives and links notes.
+- Takes turns when two apps run at once, such as the desktop app and `dsh web`, so that they never work on the memory at the same time.
 - Catches up on reviews that were still waiting when the app closed.
 - Pick its model from the dropdown on the **Memory** page. The default is the chat's own model, which is also used if the picked one fails.
 - Change the wait with `config: { idleMinutes: 10 }` on the `dsh-os` row.
@@ -53,7 +56,7 @@ A separate background model call, and the only agent that writes.
 **Memory** in the left sidebar.
 
 - **Graph:** notes as dots, links as lines, a red pip on notes marked wrong. Search, click to read, edit or archive.
-- **Activity:** what the librarian did, and with which model.
+- **Activity:** what the librarian did, with which model, and the tokens it took, with a total for the last 7 days. DSH does not know prices, so there are no costs in money. Scoring is part of the same request.
 - **Archive:** restore notes, or delete them for good.
 
 Nothing leaves your machine except what is sent to your model provider. Obvious passwords and keys are rejected, but do not rely on that check alone. Disabling the plugin keeps the database.
@@ -75,11 +78,22 @@ Guides for kinds of work, learned from your chats. Each is a `SKILL.md` in `~/.d
 - Ask for one with "make a skill from this"; the chat agent calls `skill_build`.
 - **It never changes your skills.** Global, project and bundled skills are read only, it cannot take their names, and they win over learned ones.
 - A skill written for one project is offered only in that folder.
-- **Skills** in the left sidebar lists learned and other skills, the builder's activity, and the archive.
+- **Skills** in the left sidebar lists learned and other skills, the builder's activity and tokens, and the archive.
 
 ## Short replies
 
 Every chat, with any preset, is told to answer in at most 300 words and to prefer lists, tables and Mermaid diagrams. Subagents are left out, since they report to another agent. Edit the wording in `src/style/index.js`.
+
+## Cards
+
+Agents can answer with interactive cards: a ```` ```ui ```` block of JSON is drawn in the chat with forms, tables, charts, calculators and buttons.
+
+- Explanations come as diagrams you play through step by step, or click for details, and as slides.
+- A card builds up while the reply is written, and its texts, numbers and charts can follow what you type.
+- A click sends a normal chat message. The line at the bottom of a card shows what will be sent, and nothing is sent without a click or Enter in a field. Red buttons ask first.
+- What you typed stays after a restart. A card locks once answered; **Answer again** opens it. When the agent sends a newer version, the old one says **Updated below**.
+- Cards are drawn from a fixed set of parts. They cannot hold HTML or scripts, load pictures or open anything but web links, and a click never skips DSH's own permission questions.
+- The instructions for agents are in `src/cards/index.js`. They add about 1,000 tokens to each chat.
 
 ## Mermaid
 

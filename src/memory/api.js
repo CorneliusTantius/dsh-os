@@ -10,6 +10,7 @@ export function snapshot(store, librarian) {
     archived: store.list({ archived: true }).map(note),
     links: store.edges().links,
     activity: store.activity(40),
+    spent: store.spent('librarian'),
     scores: librarian.judge.scores(),
     habits: librarian.judge.habits(),
     busy: librarian.busy(),
@@ -54,6 +55,15 @@ export function act(store, librarian, body, ctx) {
       const picked = typeof body.provider === 'string' && typeof body.model === 'string' && body.provider && body.model;
       store.setMeta(`model:${body.role}`, picked ? { provider: body.provider, model: body.model } : undefined);
       return { message: picked ? `Using ${body.model}.` : "Using the chat's model." };
+    }
+    // The app's look reports what a DSH update broke. Only news is passed on.
+    case 'theme-report': {
+      const problems = (Array.isArray(body.problems) ? body.problems : []).slice(0, 40).map((p) => String(p).slice(0, 200));
+      const known = store.getMeta('theme-check')?.problems ?? [];
+      store.setMeta('theme-check', { at: Date.now(), problems });
+      if (problems.every((p) => known.includes(p))) return {};
+      store.addActivity('theme', { error: `DSH no longer has: ${problems.join(', ')}. Ask the agent to update dsh-os.` });
+      return { message: 'A DSH update broke part of the dsh-os look. See Activity on the Memory page.' };
     }
     case 'habit': librarian.judge.setHabit(body.id, body.state); return { message: body.state === 'on' ? 'Applied to new chats.' : 'Switched off.' };
     case 'forget-habit': librarian.judge.removeHabit(body.id); return { message: 'Removed.' };

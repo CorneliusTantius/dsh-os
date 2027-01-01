@@ -84,6 +84,7 @@ export function registerSkillsApi(ctx, store, { skills, others, read }, busy) {
               learned: skills.list(),
               others: (await others()).map(({ name, description, source }) => ({ name, description, source })),
               activity: store.activity(200).filter((a) => a.kind === 'skill').slice(0, 30),
+              spent: store.spent('builder'),
               busy: busy(),
             });
           }

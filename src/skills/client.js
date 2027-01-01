@@ -3,7 +3,7 @@ function installSkillsPage(ctx, React, ui) {
   const h = React.createElement;
   const { useCallback, useEffect, useState } = React;
   const ID = 'dsh-os-skills';
-  const { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Row, Search, Tag, useDrafts, useToast } = ui;
+  const { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Row, Search, Tag, spentText, tokensText, useDrafts, useToast } = ui;
   const API = 'api/dsh-os/skills';
   const RED = '#D71921';
 
@@ -108,7 +108,7 @@ function installSkillsPage(ctx, React, ui) {
       body = data.activity.length ? h(List, null, data.activity.map((a, i) => h(Row, {
         key: i, title: a.error || !a.saved?.length ? 'Saved nothing' : `Saved ${a.saved.join(', ')}`,
         tag: a.error && h(Tag, { tone: 'danger' }, 'Failed'),
-        body: a.error || [a.why, ...a.skipped ?? []].filter(Boolean).join(' '), meta: [when(a.at), a.model].filter(Boolean).join(' · '),
+        body: a.error || [a.why, ...a.skipped ?? []].filter(Boolean).join(' '), meta: [when(a.at), a.model, tokensText(a.tokens)].filter(Boolean).join(' · '),
       }))) : h(Empty, null, 'The skill builder has not run yet.');
     } else if (tab === 'Others') {
       const shown = data.others.filter(matches);
@@ -138,6 +138,7 @@ function installSkillsPage(ctx, React, ui) {
       search: tab !== 'Activity' && h(Search, { label: 'Search skills', value: query, onChange: setQuery }),
       meta: data && [
         h('span', { key: 'count' }, `${count('on')} learned, ${data.others.length} others`),
+        tab === 'Activity' && h('span', { key: 'spent' }, spentText(data.spent)),
         tab === 'Others' && h('span', { key: 'read-only' }, 'Read only: dsh-os never changes these.'),
         data.busy && h('span', { key: 'busy' }, 'Working…'),
       ],

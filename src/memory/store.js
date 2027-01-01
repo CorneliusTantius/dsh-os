@@ -9,6 +9,7 @@ export const FOLDERS = ['Projects', 'Knowledge', 'Preferences', 'Daily', 'Inbox'
 
 const MAX_CONTENT = 8000;
 const MAX_NOTE = 60000;
+const DAY = 86400000;
 
 // Best-effort net for obvious credentials; the librarian is also told never to save them.
 const SECRETS = [
@@ -69,6 +70,7 @@ export function openStore(file = join(dataDir(), 'memory', 'memory.db')) {
     CREATE TABLE IF NOT EXISTS usage (note INTEGER, session TEXT, kind TEXT, at INTEGER, why TEXT, PRIMARY KEY (note, session, kind));
     CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, kind TEXT, detail TEXT);
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS spend (at INTEGER, role TEXT, provider TEXT, model TEXT, input INTEGER, cached INTEGER, output INTEGER);
     CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5 (title, summary, keywords, body, tokenize = 'porter unicode61');
   `);
 
@@ -275,9 +277,32 @@ export function openStore(file = join(dataDir(), 'memory', 'memory.db')) {
   const activity = (limit = 30) => all('SELECT at, kind, detail FROM activity ORDER BY id DESC LIMIT ?', limit)
     .map((r) => ({ at: r.at, kind: r.kind, ...JSON.parse(r.detail) }));
 
+  /** Tokens one model call took. `input` includes what was read from the provider's cache. */
+  function addSpend(role, { provider, model }, { input, cached, output }) {
+    run('INSERT INTO spend (at, role, provider, model, input, cached, output) VALUES (?, ?, ?, ?, ?, ?, ?)', Date.now(), role, provider, model, input, cached, output);
+    run('DELETE FROM spend WHERE at < ?', Date.now() - 90 * DAY);
+  }
+  const spent = (role, days = 7) => ({ days, ...one(`SELECT count(*) AS calls, coalesce(sum(input), 0) AS input, coalesce(sum(cached), 0) AS cached,
+    coalesce(sum(output), 0) AS output FROM spend WHERE role = ? AND at > ?`, role, Date.now() - days * DAY) });
+
+  // Held while the librarian works, so that two running apps sharing this file take turns.
+  const lockedBy = () => {
+    const lock = getMeta('lock');
+    return lock && lock.until > Date.now() ? lock.owner : undefined;
+  };
+  /** Take or renew the lock for `ms`. False while another owner has it. */
+  const lock = (owner, ms) => transaction(() => {
+    const held = lockedBy();
+    if (held && held !== owner) return false;
+    setMeta('lock', { owner, until: Date.now() + ms });
+    return true;
+  });
+  const unlock = (owner) => transaction(() => { if (lockedBy() === owner) setMeta('lock', undefined); });
+
   return {
     db, list, byId, find, save, archive, setArchived, purge, newBatch, edges, neighbours, search, strongMatches,
     mark, usedIn, stats, getMeta, setMeta, metaWithPrefix, addActivity, activity,
+    addSpend, spent, lock, unlock, lockedBy,
     close: () => db.close(),
   };
 }

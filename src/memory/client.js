@@ -4,7 +4,7 @@ function installMemoryPage(ctx, React, ui) {
   const h = React.createElement;
   const { useCallback, useEffect, useMemo, useRef, useState } = React;
   const ID = 'dsh-os-memory';
-  const { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Pill, Row, Search, Switch, Tag, useDrafts, useToast } = ui;
+  const { Button, Confirm, Detail, Empty, Field, List, ModelPicker, Page, Pill, Row, Search, Switch, Tag, spentText, tokensText, useDrafts, useToast } = ui;
   const API = 'api/dsh-os/memory';
   const RED = '#D71921';
   const COLORS = { Projects: RED, Preferences: '#FFB02E', Knowledge: 'currentColor', Daily: '#8F8F8F', Inbox: '#8F8F8F' };
@@ -182,7 +182,7 @@ function installMemoryPage(ctx, React, ui) {
 
   function Activity({ entries }) {
     if (!entries.length) return h(Empty, null, 'The librarian has not run yet.');
-    const names = { review: 'Review', remember: 'Request', tidy: 'Tidy', skill: 'Skill builder' };
+    const names = { review: 'Review', remember: 'Request', tidy: 'Tidy', skill: 'Skill builder', theme: 'Theme check' };
     const describe = (a) => [
       a.saved?.length && `saved ${a.saved.join(', ')}`,
       a.archived?.length && `archived ${a.archived.join(', ')}`,
@@ -192,7 +192,7 @@ function installMemoryPage(ctx, React, ui) {
     ].filter(Boolean).join('. ') || 'nothing to change';
     return h(List, null, entries.map((a, i) => h(Row, {
       key: i, title: names[a.kind] ?? a.kind, tag: a.error && h(Tag, { tone: 'danger' }, 'Failed'),
-      body: a.error || describe(a), meta: join(when(a.at), a.project, a.model),
+      body: a.error || describe(a), meta: join(when(a.at), a.project, a.model, tokensText(a.tokens)),
     })));
   }
 
@@ -326,6 +326,8 @@ function installMemoryPage(ctx, React, ui) {
       const average = data.scores.reduce((sum, t) => sum + t.score, 0) / data.scores.length;
       meta = `Average ${average.toFixed(1)} of 5 over ${data.scores.length} task${data.scores.length === 1 ? '' : 's'}`;
     }
+
+    if (data && tab === 'Activity') meta = spentText(data.spent);
 
     return h(React.Fragment, null, h(Page, {
       title: 'Memory', tabs: ['Graph', 'Activity', 'Scores', 'Habits', 'Archive'], tab, onTab: setTab, meta,
