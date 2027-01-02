@@ -133,11 +133,11 @@ body[data-ds-dark-theme] { --nothing-dot: rgba(255, 255, 255, 0.11); }
   background-image: radial-gradient(circle, var(--nothing-dot) 1px, transparent 1.5px);
   background-size: 18px 18px;
 }
-/* Wider chat and input box: DSH stops at 64% or 880px. The 400px left over let its session panel dock
-   beside the chat. A width set by dragging the chat's edge still wins. The home screen keeps its own. */
+/* Wider chat and input box: two thirds of the chat area, where DSH stops at 64% or 880px.
+   A width set by dragging the chat's edge still wins. The home screen keeps its own. */
 [data-phase='active'] [data-conversation-content]:not([data-conversation-variant='embedded']) {
   --dsh-chat-content-width-resolved: var(--dsh-chat-user-width,
-    clamp(680px, max(var(--dsh-conversation-column-width) * 0.64, var(--dsh-conversation-column-width) - 400px), 1400px));
+    clamp(680px, calc(var(--dsh-conversation-column-width) * 2 / 3), 1400px));
 }
 h1, h2, h3, .nothing-headline {
   font-family: 'Nothing Dot', var(--dsw-font-family) !important;

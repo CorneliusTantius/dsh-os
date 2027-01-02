@@ -8,7 +8,7 @@ A theme inspired by Nothing OS. It is unofficial and not affiliated with Nothing
 - The DeepSeek whale in dots with a red tail on the home screen, and a dot grid behind conversations.
 - Rounder corners.
 - Sidebar with the dotted whale and a dot-matrix wordmark in place of the logo, and no New session button.
-- The chat and its input box use most of a wide window. Drag the chat's edge to set your own width.
+- The chat and its input box use two thirds of the space beside the sidebar. Drag the chat's edge to set your own width.
 - Interface and chat text 2px larger, padding and margins 1px larger.
 
 Switch light, dark or system in **Settings** as usual. Disable the plugin to restore the stock look.
