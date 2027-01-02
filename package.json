@@ -2,6 +2,7 @@
   "name": "@local/dsh-os",
   "version": "2.2.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "All-in-one customization for DeepSeek Harness: a Nothing OS inspired theme, graph memory with a librarian, learned skills, and Mermaid diagrams.",
   "engines": {

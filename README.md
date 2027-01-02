@@ -23,3 +23,9 @@ Needs DeepSeek Harness 0.4.0-rc.2 or newer in the 0.4 line.
 To update, remove the plugin and add it again. Your memory is kept.
 
 More in [docs/DETAIL.md](docs/DETAIL.md).
+
+Want only one part? See [docs/parts](docs/parts/README.md).
+
+## License
+
+[MIT](LICENSE). Some bundled pieces have their own: the [fonts](fonts) (SIL Open Font License 1.1), [Mermaid](vendor/LICENSE-mermaid) (MIT), and controls adapted from [DeepSeek Harness](vendor/LICENSE-dsh) (MIT). The whale is DeepSeek's logo and is not covered.
